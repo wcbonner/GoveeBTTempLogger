@@ -6787,6 +6787,7 @@ std::string bluez_dbus_msg_iter(DBusMessageIter& array_iter, const bdaddr_t& dbu
 				{
 					auto GoveeDevice = GoveeDevices.find(dbusBTAddress);
 					if (GoveeDevice != GoveeDevices.end())
+					{
 						if (GoveeDevice->second.bluez_Characteristics.size() >= 3)
 							if ((DaysBetweenDataDownload > 0) && !LogDirectory.empty())
 								if (AllThermometers.find(dbusBTAddress) != AllThermometers.end())
@@ -6798,8 +6799,29 @@ std::string bluez_dbus_msg_iter(DBusMessageIter& array_iter, const bdaddr_t& dbu
 									else
 										GoveeDevice->second.SetState(Govee_Device::ConnectionState::Disconnect);
 								}
-					if (ConsoleVerbosity > 3)
-						ssOutput << " " << GoveeDevice->second.WriteConsole();
+						if (ConsoleVerbosity > 3)
+							ssOutput << " " << GoveeDevice->second.WriteConsole();
+					}
+					else
+					{
+						auto RuuviDevice = RuuviDevices.find(dbusBTAddress);
+						if (RuuviDevice != RuuviDevices.end())
+						{
+							if (RuuviDevice->second.bluez_Characteristics.size() >= 2)
+								if ((DaysBetweenDataDownload > 0) && !LogDirectory.empty())
+									if (AllThermometers.find(dbusBTAddress) != AllThermometers.end())
+									{
+										auto LastDownloadTime = RuuviDevice->second.GetLastDownload();
+										// Don't try to download more often than once a week, because it uses more battery than just the advertisments
+										if (difftime(TimeNow, LastDownloadTime) > (60 * 60 * 24 * DaysBetweenDataDownload))
+											RuuviDevice->second.NextState();
+										else
+											RuuviDevice->second.SetState(Ruuvi_Device::ConnectionState::Disconnect);
+									}
+							if (ConsoleVerbosity > 3)
+								ssOutput << " " << RuuviDevice->second.WriteConsole();
+						}
+					}
 				}
 			}
 		}
