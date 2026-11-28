@@ -1434,11 +1434,25 @@ Ruuvi_Temp& Ruuvi_Temp::operator +=(const Ruuvi_Temp& b)
 }
 class Ruuvi_Device : public Ruuvi_Temp {
 public:
+	enum class ConnectionState {
+		Disconnected,
+		StartConnect, Connecting,
+		//Connected,
+		StartNotify, Notifying,
+		//Notified,
+		StartDownloading, Downloading,
+		Disconnect
+	};
 	Ruuvi_Device() :
+		State(ConnectionState::Disconnected),
 		MACAddress({ 0 }),
 		SerialNumber(0),
 		LastDownload(0)
 	{};
+	ConnectionState GetState(void) const { return(State); }
+	ConnectionState NextState(void);
+	ConnectionState SetState(ConnectionState value) { auto oldState = State; State = value; return(oldState); }
+	ConnectionState ResetState(void) { auto oldState = State; State = ConnectionState::Disconnected; return(oldState); }
 	time_t GetLastDownload(void) const { return(LastDownload); }
 	time_t SetLastDownload(time_t value) { auto oldValue = LastDownload; LastDownload = value; return(oldValue); }
 	std::string GetFirmwareVersion(void) const { return(FirmwareVersion); }
@@ -1452,12 +1466,45 @@ public:
 	const Ruuvi_Temp GetLastReading(void) const { return(*this); }
 	Ruuvi_Device& SetLastReading(const Ruuvi_Temp& b) { Ruuvi_Temp::operator=(b); return *this; }
 private:
+	ConnectionState State;
 	std::string FirmwareVersion;
 	std::string HardwareVersion;
 	bdaddr_t MACAddress;
 	unsigned short SerialNumber;
 	time_t LastDownload;
 };
+Ruuvi_Device::ConnectionState Ruuvi_Device::NextState(void)
+{
+	ConnectionState oldState = State;
+	switch (State)
+	{
+	case ConnectionState::Disconnected:
+		State = ConnectionState::StartConnect;
+		break;
+	case ConnectionState::StartConnect:
+		State = ConnectionState::Connecting;
+		break;
+	case ConnectionState::Connecting:
+		State = ConnectionState::StartNotify;
+		break;
+	case ConnectionState::StartNotify:
+		State = ConnectionState::Notifying;
+		break;
+	case ConnectionState::Notifying:
+		State = ConnectionState::StartDownloading;
+		break;
+	case ConnectionState::StartDownloading:
+		State = ConnectionState::Downloading;
+		break;
+	case ConnectionState::Downloading:
+		State = ConnectionState::Disconnect;
+		break;
+	default:
+		State = ConnectionState::Disconnected;
+		break;
+	}
+	return(oldState);
+}
 /////////////////////////////////////////////////////////////////////////////
 std::string Nordic2Console(const uint8_t Data[])
 {
@@ -6472,6 +6519,8 @@ std::string bluez_dbus_msg_iter(DBusMessageIter& array_iter, const bdaddr_t& dbu
 										auto ret = GoveeTemperatures.insert(std::pair<bdaddr_t, std::queue<Govee_Temp>>(dbusBTAddress, foo));
 										ret.first->second.push(localTemp);	// puts the measurement in the queue to be written to the log file
 										UpdateMRTGData(dbusBTAddress, localTemp, GoveeMRTGLogs);	// puts the measurement in the fake MRTG data structure
+										if (ConsoleVerbosity > 1)
+											ssOutput << " " << localTemp.WriteConsole();
 										auto CurrentDeviceMap = GoveeDevices.find(dbusBTAddress);
 										if (CurrentDeviceMap == GoveeDevices.end())
 										{
@@ -6481,8 +6530,6 @@ std::string bluez_dbus_msg_iter(DBusMessageIter& array_iter, const bdaddr_t& dbu
 											CurrentDeviceMap = GoveeDevices.find(dbusBTAddress);
 										}
 										CurrentDeviceMap->second.SetLastReading(localTemp);
-										if (ConsoleVerbosity > 1)
-											ssOutput << " " << localTemp.WriteConsole();
 										// initiate connection here if we are set to download data
 										if ((DaysBetweenDataDownload > 0) && !LogDirectory.empty())
 										{
@@ -6518,6 +6565,41 @@ std::string bluez_dbus_msg_iter(DBusMessageIter& array_iter, const bdaddr_t& dbu
 										UpdateMRTGData(dbusBTAddress, localRuuvi, RuuviMRTGLogs);	// puts the measurement in the fake MRTG data structure
 										if (ConsoleVerbosity > 1)
 											ssOutput << " " << localRuuvi.WriteConsole();
+										auto CurrentDeviceMap = RuuviDevices.find(dbusBTAddress);
+										if (CurrentDeviceMap == RuuviDevices.end())
+										{
+											Ruuvi_Device newdevice;
+											newdevice.SetMACAddress(dbusBTAddress);
+											RuuviDevices.insert(std::make_pair(dbusBTAddress, newdevice));
+											CurrentDeviceMap = RuuviDevices.find(dbusBTAddress);
+										}
+										CurrentDeviceMap->second.SetLastReading(localRuuvi);
+										// initiate connection here if we are set to download data
+										if ((DaysBetweenDataDownload > 0) && !LogDirectory.empty())
+										{
+											time_t LastDownloadTime = 0;
+											auto RuuviDevice = RuuviDevices.find(dbusBTAddress);
+											if (RuuviDevice != RuuviDevices.end())
+												LastDownloadTime = RuuviDevice->second.GetLastDownload();
+											// Don't try to download more often than once a week, because it uses more battery than just the advertisments
+											if (difftime(TimeNow, LastDownloadTime) > (60 * 60 * 24 * DaysBetweenDataDownload))
+											{
+												if (RuuviDevice != RuuviDevices.end())
+												{
+													if (RuuviDevice->second.GetState() == Ruuvi_Device::ConnectionState::Disconnected)
+														RuuviDevice->second.NextState();
+												}
+												else
+												{
+													Ruuvi_Device newdevice;
+													newdevice.SetMACAddress(dbusBTAddress);
+													newdevice.NextState();
+													RuuviDevices.insert(std::make_pair(dbusBTAddress, newdevice));
+												}
+												if (ConsoleVerbosity > 3)
+													ssOutput << " " << RuuviDevice->second.WriteConsole();
+											}
+										}
 									}
 								}
 							}
