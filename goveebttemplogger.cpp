@@ -1465,6 +1465,7 @@ public:
 	unsigned short SetSerialNumber(unsigned short value) { auto oldValue = SerialNumber; SerialNumber = value; return(oldValue); }
 	const Ruuvi_Temp GetLastReading(void) const { return(*this); }
 	Ruuvi_Device& SetLastReading(const Ruuvi_Temp& b) { Ruuvi_Temp::operator=(b); return *this; }
+	std::map<std::string, std::string> bluez_Characteristics;
 private:
 	ConnectionState State;
 	std::string FirmwareVersion;
@@ -6673,6 +6674,17 @@ std::string bluez_dbus_msg_iter(DBusMessageIter& array_iter, const bdaddr_t& dbu
 							ssOutput << " (Inserted)";
 					}
 				}
+				else if (!UUID.compare("6e400002-b5a3-f393-e0a9-e50e24dcca9e") ||
+					!UUID.compare("6e400003-b5a3-f393-e0a9-e50e24dcca9e"))
+				{
+					auto bzRuuviDevice = RuuviDevices.find(dbusBTAddress);
+					if (bzRuuviDevice != RuuviDevices.end())
+					{
+						bzRuuviDevice->second.bluez_Characteristics.insert_or_assign(UUID, root_object_path);
+						if (ConsoleVerbosity > 3)
+							ssOutput << " (Inserted)";
+					}
+				}
 			}
 		}
 		else if (!Key.compare("UUIDs"))
@@ -6732,6 +6744,34 @@ std::string bluez_dbus_msg_iter(DBusMessageIter& array_iter, const bdaddr_t& dbu
 								ssOutput << " " << GoveeDevice->second.WriteConsole();
 							if (ConsoleVerbosity < 1)
 								ssOutput << std::endl;
+						}
+					}
+					else
+					{
+						auto RuuviDevice = RuuviDevices.find(dbusBTAddress);
+						if (RuuviDevice != RuuviDevices.end())
+						{
+							RuuviDevice->second.ResetState();
+							auto LastDownloadTime = RuuviDevice->second.GetLastDownload();
+							if (LastDownloadTime != 0)
+							{
+								if (!ssOutput.str().empty())
+									ssOutput << std::endl << ssStartLine.str();
+								ssOutput << "   Last Download from device: [" << ba2string(dbusBTAddress) << "] " << timeToExcelLocal(LastDownloadTime);;
+								auto downloadtype = AllThermometers.find(dbusBTAddress);
+								if (downloadtype != AllThermometers.end())
+									ssOutput << " " << ThermometerType2String(downloadtype->second);
+								if (!RuuviDevice->second.GetHardwareVersion().empty())
+									ssOutput << " (HW: " << RuuviDevice->second.GetHardwareVersion() << ")";
+								if (!RuuviDevice->second.GetFirmwareVersion().empty())
+									ssOutput << " (FW: " << RuuviDevice->second.GetFirmwareVersion() << ")";
+								if (RuuviDevice->second.GetSerialNumber() != 0)
+									ssOutput << " (SN: " << RuuviDevice->second.GetSerialNumber() << ")";
+								if (ConsoleVerbosity > 3)
+									ssOutput << " " << RuuviDevice->second.WriteConsole();
+								if (ConsoleVerbosity < 1)
+									ssOutput << std::endl;
+							}
 						}
 					}
 				}
