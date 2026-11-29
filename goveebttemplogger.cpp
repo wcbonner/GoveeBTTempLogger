@@ -5877,7 +5877,8 @@ void bluez_enable_notifications(DBusConnection* dbus_conn, const char* adapter_p
 					!UUID.compare("494e5445-4c4c-495f-524f-434b535f2012") ||
 					!UUID.compare("494e5445-4c4c-495f-524f-434b535f2013") ||
 					!UUID.compare("00010203-0405-0607-0809-0a0b0c0d2b10") ||
-					!UUID.compare("02f00000-0000-0000-0000-00000000ff02"))
+					!UUID.compare("02f00000-0000-0000-0000-00000000ff02") ||
+					!UUID.compare("6e400003-b5a3-f393-e0a9-e50e24dcca9e"))
 				{
 					DBusMessage* dbus_msg_enable_notification = dbus_message_new_method_call("org.bluez", Path.c_str(), "org.bluez.GattCharacteristic1", "StartNotify");
 					DBusError dbus_error;
@@ -6079,323 +6080,336 @@ void bluez_device_download(DBusConnection* dbus_conn, const char* adapter_path, 
 	//ssJunk << bluez_bdaddr2DevicePath(adapter_path, dbusBTAddress) << "/service" << std::hex << std::uppercase << std::setw(2) << std::setfill('0') << 0x1b << "/char" << std::setw(4) << 0x15;
 	//const std::string ObjectPathGattCharacteristic(ssJunk.str());
 
-	auto GoveeDevice = GoveeDevices.find(dbusBTAddress);
-	if (GoveeDevice != GoveeDevices.end())
-	if (GoveeDevice->second.bluez_Characteristics.size() > 0)
+	auto DeviceTypeMap = AllThermometers.find(dbusBTAddress);
+	if (DeviceTypeMap != AllThermometers.end())
 	{
-		// The Commands are on a different characteristic from the historical data.
-		// It appears I can request one response at a time per characteristic
-		//bluez_Write_Command(dbus_conn, adapter_path, dbusBTAddress, 0x0e); // Request Firmware Version
-		//bluez_Write_Command(dbus_conn, adapter_path, dbusBTAddress, 0x0d); // Request Hardware Version
-		//bluez_Write_Command(dbus_conn, adapter_path, dbusBTAddress, 0x08); // Request battery level
-		//bluez_Write_Command(dbus_conn, adapter_path, dbusBTAddress, 0x0c); // Request Request MAC address and serial
-		//bluez_Write_Command(dbus_conn, adapter_path, dbusBTAddress, 0x07); // Request temperature offset
-		//bluez_Write_Command(dbus_conn, adapter_path, dbusBTAddress, 0x06); // Request humidity offset
-		//bluez_Write_Command(dbus_conn, adapter_path, dbusBTAddress, 0x04); // Request temperature alarm config
-		//bluez_Write_Command(dbus_conn, adapter_path, dbusBTAddress, 0x03); // Request humidity alarm config
-
-		auto GoveeDataControl = GoveeDevice->second.bluez_Characteristics.find("494e5445-4c4c-495f-524f-434b535f2012");
-		if (GoveeDataControl != GoveeDevice->second.bluez_Characteristics.end())
+		if ((DeviceTypeMap->second != ThermometerType::Unknown) && (DeviceTypeMap->second != ThermometerType::RUUVI))
 		{
-			// https://stackoverflow.com/questions/44135462/org-bluez-gattcharacteristic1-writevalue-method
-			// https://git.kernel.org/pub/scm/bluetooth/bluez.git/tree/doc/org.bluez.GattCharacteristic.rst
-			// parameter should have a signature of aya{sv}
-			DBusMessage* dbus_msg_write = dbus_message_new_method_call("org.bluez", GoveeDataControl->second.c_str(), "org.bluez.GattCharacteristic1", "WriteValue");
-			DBusMessageIter iterParameter;
-			dbus_message_iter_init_append(dbus_msg_write, &iterParameter);
-			DBusMessageIter iterArray;
-			// build parameter that matches the signature "ay"
-			dbus_message_iter_open_container(&iterParameter, DBUS_TYPE_ARRAY, DBUS_TYPE_BYTE_AS_STRING, &iterArray);
-			std::array<uint8_t, 20> buf{ 0x33, 0x01 };
-			time_t TimeDownloadStart(0);
-			time(&TimeDownloadStart);
-			TimeDownloadStart = (TimeDownloadStart / 60) * 60; // trick to align time on minute interval
-			uint16_t DataPointsToRequest = 0xffff;
-			time_t LastDownloadTime = 0;
-			auto CurrentDeviceMap = GoveeDevices.find(dbusBTAddress);
-			if (CurrentDeviceMap != GoveeDevices.end())
-				LastDownloadTime = CurrentDeviceMap->second.GetLastDownload();
-			if (((TimeDownloadStart - LastDownloadTime) / 60) < 0xffff)
-				DataPointsToRequest = (TimeDownloadStart - LastDownloadTime) / 60;
-#ifdef DEBUG
-			DataPointsToRequest = 123; // this saves a huge amount of time
-#endif // DEBUG
-			buf[2] = uint8_t(DataPointsToRequest >> 8);	// high byte of requested start time
-			buf[3] = uint8_t(DataPointsToRequest);		// low byte of requested start time
-			buf[5] = uint8_t(0x01);						// low byte of requested stop time. buf[4] is high byte of requested stop time, it's already 0.
-			// Create a checksum in the last byte by XOR each of the buffer bytes.
-			buf.back() = 0;
-			for (auto index = std::size_t(0); index < buf.size() - 1; index++)
-				buf.back() ^= buf[index];
-			std::array<uint8_t, 16> SessionKey{ GoveeDevice->second.GetSessionKey() };
-			buf = encrypt_packet(buf, SessionKey);
-			for (auto& a : buf)
-				dbus_message_iter_append_basic(&iterArray, DBUS_TYPE_BYTE, &a);
-			dbus_message_iter_close_container(&iterParameter, &iterArray);
-			// https://github.com/szeged/blurz/issues/7
-			// https://www.bluez.org/bluez-5-api-introduction-and-porting-guide/
-			// https://stackoverflow.com/questions/44135462/org-bluez-gattcharacteristic1-writevalue-method
-			// https://stackoverflow.com/questions/70934170/bluez-5-migration-discoverservices-does-not-exist
-
-			// build parameter that matches the signature "a{sv}"
-			// https://stackoverflow.com/questions/29973486/d-bus-how-to-create-and-send-a-dict
-			DBusMessageIter iterArray2;
-			dbus_message_iter_open_container(&iterParameter, DBUS_TYPE_ARRAY, "{sv}", &iterArray2);
-			DBusMessageIter iterDict;
-			dbus_message_iter_open_container(&iterArray2, DBUS_TYPE_DICT_ENTRY, NULL, &iterDict);
-			const char* Key = "type";
-			dbus_message_iter_append_basic(&iterDict, DBUS_TYPE_STRING, static_cast<void*>(&Key));
-			DBusMessageIter iterVariant;
-			dbus_message_iter_open_container(&iterDict, DBUS_TYPE_VARIANT, DBUS_TYPE_STRING_AS_STRING, &iterVariant);
-			const char* Value = "request";
-			dbus_message_iter_append_basic(&iterVariant, DBUS_TYPE_STRING, static_cast<void*>(&Value));
-			dbus_message_iter_close_container(&iterDict, &iterVariant);
-			dbus_message_iter_close_container(&iterArray2, &iterDict);
-#ifdef WRITEVALUE_OFFSET
-			DBusMessageIter iterDict2;
-			dbus_message_iter_open_container(&iterArray2, DBUS_TYPE_DICT_ENTRY, NULL, &iterDict2);
-			const char* Key = "offset";
-			dbus_message_iter_append_basic(&iterDict2, DBUS_TYPE_STRING, static_cast<void*>(&Key));
-			DBusMessageIter iterVariant;
-			dbus_message_iter_open_container(&iterDict2, DBUS_TYPE_VARIANT, DBUS_TYPE_UINT16_AS_STRING, &iterVariant);
-			uint16_t Value = 0;
-			dbus_message_iter_append_basic(&iterVariant, DBUS_TYPE_UINT16, static_cast<void*>(&Value));
-			dbus_message_iter_close_container(&iterDict2, &iterVariant);
-			dbus_message_iter_close_container(&iterArray2, &iterDict2);
-#endif // WRITEVALUE_OFFSET
-			dbus_message_iter_close_container(&iterParameter, &iterArray2);
-
-			DBusError dbus_error;
-			dbus_error_init(&dbus_error);
-			dbus_connection_send(dbus_conn, dbus_msg_write, nullptr);
-			if (dbus_error_is_set(&dbus_error))
-			{
-				ssOutput << ": Error: " << dbus_error.message << " " << __FILE__ << "(" << __LINE__ << ")" << std::endl;
-				dbus_error_free(&dbus_error);
-			}
-			if (ConsoleVerbosity > 3)
-			{
-				ssOutput << "[                   ] " << dbus_message_get_path(dbus_msg_write) << ": " << dbus_message_get_interface(dbus_msg_write) << ": " << dbus_message_get_member(dbus_msg_write);
-				ssOutput << ": " << std::hex;
-				buf = decrypt_packet(buf, SessionKey);
-				for (auto& iterator : buf)
-					ssOutput << std::setfill('0') << std::setw(2) << unsigned(iterator);
-				ssOutput << std::dec << std::endl;
-			}
-			dbus_message_unref(dbus_msg_write);
-
-			if (ConsoleVerbosity > 0)
-				ssOutput << "[" << getTimeISO8601(true) << "] ";
-			ssOutput << "Request Download from device: [" << ba2string(dbusBTAddress) << "]";
-			ssOutput << " " << timeToExcelLocal(TimeDownloadStart-(DataPointsToRequest*60)) << " " << timeToExcelLocal(TimeDownloadStart);
-			ssOutput << " (" << std::dec << DataPointsToRequest << ")";
-			auto downloadtype = AllThermometers.find(dbusBTAddress);
-			if (downloadtype != AllThermometers.end())
-				ssOutput << " " << ThermometerType2String(downloadtype->second);
-			ssOutput << std::endl;
-		}
-	}
-#ifdef OLD_GET_UUIDS
-	const std::string ObjectPathDevice(bluez_bdaddr2DevicePath(adapter_path, dbusBTAddress));
-	DBusMessage* dbus_msg_getall_services = dbus_message_new_method_call("org.bluez", ObjectPathDevice.c_str(), "org.freedesktop.DBus.Properties", "Get");
-	DBusMessageIter iterParameter;
-	dbus_message_iter_init_append(dbus_msg_getall_services, &iterParameter);
-	const char* cpDevice = "org.bluez.Device1";
-	dbus_message_iter_append_basic(&iterParameter, DBUS_TYPE_STRING, &cpDevice);
-	const char* cpServiceData = "UUIDs";
-	dbus_message_iter_append_basic(&iterParameter, DBUS_TYPE_STRING, &cpServiceData);
-	DBusError dbus_error;
-	dbus_error_init(&dbus_error); // https://dbus.freedesktop.org/doc/api/html/group__DBusErrors.html#ga8937f0b7cdf8554fa6305158ce453fbe
-	DBusMessage* dbus_reply_getall_services = dbus_connection_send_with_reply_and_block(dbus_conn, dbus_msg_getall_services, DBUS_TIMEOUT_USE_DEFAULT, &dbus_error); // https://dbus.freedesktop.org/doc/api/html/group__DBusConnection.html#ga8d6431f17a9e53c9446d87c2ba8409f0
-	if (ConsoleVerbosity > 0)
-		ssOutput << "[-------------------] ";
-	ssOutput << dbus_message_get_path(dbus_msg_getall_services) << ": " << dbus_message_get_interface(dbus_msg_getall_services) << ": " << dbus_message_get_member(dbus_msg_getall_services);
-	ssOutput << " " << std::string(cpDevice) << " " << std::string(cpServiceData);
-	if (!dbus_reply_getall_services)
-	{
-		if (dbus_error_is_set(&dbus_error))
-		{
-			ssOutput << ": Error: " << dbus_error.message << " " << __FILE__ << "(" << __LINE__ << ")" << std::endl;
-			dbus_error_free(&dbus_error);
-		}
-	}
-	else
-	{
-		const std::string dbus_reply_Signature(dbus_message_get_signature(dbus_reply_getall_services));
-		ssOutput << ": Reply Signature (" << dbus_reply_Signature << ")" << std::endl;
-		/*
-		    What is returned is a variant with an array of strings, each string being the UUID of a service.
-			[2025-02-04T20:51:28] [A4:C1:38:DC:CC:3D] (Temp) 17.9°C (Humidity)  47.8% (Battery) 100% (GVH5174)
-			[                   ] bluez_device_connect /org/bluez/hci0 A4:C1:38:DC:CC:3D
-			[-------------------] /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D: org.bluez.Device1: Connect
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_PropertiesChanged org.bluez.Device1
-			[                   ] [A4:C1:38:DC:CC:3D] Connected: true
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service0008 org.freedesktop.DBus.Introspectable
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service0008 org.bluez.GattService1
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service0008 org.freedesktop.DBus.Properties
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service0008/char0009 org.freedesktop.DBus.Introspectable
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service0008/char0009 org.bluez.GattCharacteristic1
-			[                   ] [A4:C1:38:DC:CC:3D] UUID: 00002a05-0000-1000-8000-00805f9b34fb
-			[                   ] [A4:C1:38:DC:CC:3D] Service
-			[                   ] [A4:C1:38:DC:CC:3D] Value
-			[                   ] [A4:C1:38:DC:CC:3D] Notifying
-			[                   ] [A4:C1:38:DC:CC:3D] Flags
-			[                   ] [A4:C1:38:DC:CC:3D] MTU
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service0008/char0009 org.freedesktop.DBus.Properties
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service0008/char0009/desc000b org.freedesktop.DBus.Introspectable
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service0008/char0009/desc000b org.bluez.GattDescriptor1
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service0008/char0009/desc000b org.freedesktop.DBus.Properties
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000c org.freedesktop.DBus.Introspectable
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000c org.bluez.GattService1
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000c org.freedesktop.DBus.Properties
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000c/char000d org.freedesktop.DBus.Introspectable
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000c/char000d org.bluez.GattCharacteristic1
-			[                   ] [A4:C1:38:DC:CC:3D] UUID: 00002a50-0000-1000-8000-00805f9b34fb
-			[                   ] [A4:C1:38:DC:CC:3D] Service
-			[                   ] [A4:C1:38:DC:CC:3D] Value
-			[                   ] [A4:C1:38:DC:CC:3D] Flags
-			[                   ] [A4:C1:38:DC:CC:3D] MTU
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000c/char000d org.freedesktop.DBus.Properties
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f org.freedesktop.DBus.Introspectable
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f org.bluez.GattService1
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f org.freedesktop.DBus.Properties
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0010 org.freedesktop.DBus.Introspectable
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0010 org.bluez.GattCharacteristic1
-			[                   ] [A4:C1:38:DC:CC:3D] UUID: 494e5445-4c4c-495f-524f-434b535f2011
-			[                   ] [A4:C1:38:DC:CC:3D] Service
-			[                   ] [A4:C1:38:DC:CC:3D] Value
-			[                   ] [A4:C1:38:DC:CC:3D] Notifying
-			[                   ] [A4:C1:38:DC:CC:3D] Flags
-			[                   ] [A4:C1:38:DC:CC:3D] NotifyAcquired
-			[                   ] [A4:C1:38:DC:CC:3D] MTU
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0010 org.freedesktop.DBus.Properties
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0010/desc0012 org.freedesktop.DBus.Introspectable
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0010/desc0012 org.bluez.GattDescriptor1
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0010/desc0012 org.freedesktop.DBus.Properties
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0010/desc0013 org.freedesktop.DBus.Introspectable
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0010/desc0013 org.bluez.GattDescriptor1
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0010/desc0013 org.freedesktop.DBus.Properties
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0014 org.freedesktop.DBus.Introspectable
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0014 org.bluez.GattCharacteristic1
-			[                   ] [A4:C1:38:DC:CC:3D] UUID: 494e5445-4c4c-495f-524f-434b535f2012
-			[                   ] [A4:C1:38:DC:CC:3D] Service
-			[                   ] [A4:C1:38:DC:CC:3D] Value
-			[                   ] [A4:C1:38:DC:CC:3D] Notifying
-			[                   ] [A4:C1:38:DC:CC:3D] Flags
-			[                   ] [A4:C1:38:DC:CC:3D] NotifyAcquired
-			[                   ] [A4:C1:38:DC:CC:3D] MTU
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0014 org.freedesktop.DBus.Properties
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0014/desc0016 org.freedesktop.DBus.Introspectable
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0014/desc0016 org.bluez.GattDescriptor1
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0014/desc0016 org.freedesktop.DBus.Properties
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0014/desc0017 org.freedesktop.DBus.Introspectable
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0014/desc0017 org.bluez.GattDescriptor1
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0014/desc0017 org.freedesktop.DBus.Properties
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0018 org.freedesktop.DBus.Introspectable
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0018 org.bluez.GattCharacteristic1
-			[                   ] [A4:C1:38:DC:CC:3D] UUID: 494e5445-4c4c-495f-524f-434b535f2013
-			[                   ] [A4:C1:38:DC:CC:3D] Service
-			[                   ] [A4:C1:38:DC:CC:3D] Value
-			[                   ] [A4:C1:38:DC:CC:3D] Notifying
-			[                   ] [A4:C1:38:DC:CC:3D] Flags
-			[                   ] [A4:C1:38:DC:CC:3D] NotifyAcquired
-			[                   ] [A4:C1:38:DC:CC:3D] MTU
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0018 org.freedesktop.DBus.Properties
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0018/desc001a org.freedesktop.DBus.Introspectable
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0018/desc001a org.bluez.GattDescriptor1
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0018/desc001a org.freedesktop.DBus.Properties
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0018/desc001b org.freedesktop.DBus.Introspectable
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0018/desc001b org.bluez.GattDescriptor1
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0018/desc001b org.freedesktop.DBus.Properties
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service001c org.freedesktop.DBus.Introspectable
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service001c org.bluez.GattService1
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service001c org.freedesktop.DBus.Properties
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service001c/char001d org.freedesktop.DBus.Introspectable
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service001c/char001d org.bluez.GattCharacteristic1
-			[                   ] [A4:C1:38:DC:CC:3D] UUID: 00010203-0405-0607-0809-0a0b0c0d2b12
-			[                   ] [A4:C1:38:DC:CC:3D] Service
-			[                   ] [A4:C1:38:DC:CC:3D] Value
-			[                   ] [A4:C1:38:DC:CC:3D] Flags
-			[                   ] [A4:C1:38:DC:CC:3D] WriteAcquired
-			[                   ] [A4:C1:38:DC:CC:3D] MTU
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service001c/char001d org.freedesktop.DBus.Properties
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service001c/char001d/desc001f org.freedesktop.DBus.Introspectable
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service001c/char001d/desc001f org.bluez.GattDescriptor1
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service001c/char001d/desc001f org.freedesktop.DBus.Properties
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_PropertiesChanged org.bluez.Device1
-			[                   ] [A4:C1:38:DC:CC:3D] UUIDs: 00001800-0000-1000-8000-00805f9b34fb
-			[                   ] [A4:C1:38:DC:CC:3D] UUIDs: 00001801-0000-1000-8000-00805f9b34fb
-			[                   ] [A4:C1:38:DC:CC:3D] UUIDs: 0000180a-0000-1000-8000-00805f9b34fb
-			[                   ] [A4:C1:38:DC:CC:3D] UUIDs: 00010203-0405-0607-0809-0a0b0c0d1912
-			[                   ] [A4:C1:38:DC:CC:3D] UUIDs: 494e5445-4c4c-495f-524f-434b535f4857
-			[                   ] [A4:C1:38:DC:CC:3D] ServicesResolved: true
-			[                   ] bluez_device_download /org/bluez/hci0 A4:C1:38:DC:CC:3D
-			[-------------------] /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D: org.freedesktop.DBus.Properties: Get org.bluez.Device1 UUIDs: Reply Signature (v)
-			[                   ] [A4:C1:38:DC:CC:3D] UUID: 00001800-0000-1000-8000-00805f9b34fb
-			[                   ] [A4:C1:38:DC:CC:3D] UUID: 00001801-0000-1000-8000-00805f9b34fb
-			[                   ] [A4:C1:38:DC:CC:3D] UUID: 0000180a-0000-1000-8000-00805f9b34fb
-			[                   ] [A4:C1:38:DC:CC:3D] UUID: 00010203-0405-0607-0809-0a0b0c0d1912
-			[                   ] [A4:C1:38:DC:CC:3D] UUID: 494e5445-4c4c-495f-524f-434b535f4857
-			[                   ] bluez_device_disconnect /org/bluez/hci0 A4:C1:38:DC:CC:3D
-			[-------------------] /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D: org.bluez.Device1: Disconnect
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_PropertiesChanged org.bluez.Device1
-			[                   ] [A4:C1:38:DC:CC:3D] Modalias
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_PropertiesChanged org.bluez.Device1
-			[                   ] [A4:C1:38:DC:CC:3D] ServicesResolved: false
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_PropertiesChanged org.bluez.Device1
-			[                   ] [A4:C1:38:DC:CC:3D] Connected: false
-		*/
-		DBusMessageIter reply_iter;
-		dbus_message_iter_init(dbus_reply_getall_services, &reply_iter);
-		if (DBUS_TYPE_VARIANT == dbus_message_iter_get_arg_type(&reply_iter))
-		{
-			DBusMessageIter variant_iter;
-			dbus_message_iter_recurse(&reply_iter, &variant_iter);
-			auto type = dbus_message_iter_get_arg_type(&variant_iter);
-			switch (type) 
-			{
-				case DBUS_TYPE_STRING:
+			auto GoveeDevice = GoveeDevices.find(dbusBTAddress);
+			if (GoveeDevice != GoveeDevices.end())
+				if (GoveeDevice->second.bluez_Characteristics.size() > 0)
 				{
-					const char* str;
-					dbus_message_iter_get_basic(&variant_iter, &str);
-					ssOutput << " Decoded string: " << str << std::endl;
-					break;
-				}
-				case DBUS_TYPE_INT32:
-				{
-					int32_t value;
-					dbus_message_iter_get_basic(&variant_iter, &value);
-					ssOutput << " Decoded int32: " << value << std::endl;
-					break;
-				}
-				case DBUS_TYPE_ARRAY:
-				{
-					DBusMessageIter array_iter;
-					dbus_message_iter_recurse(&variant_iter, &array_iter);
-					do
+					// The Commands are on a different characteristic from the historical data.
+					// It appears I can request one response at a time per characteristic
+					//bluez_Write_Command(dbus_conn, adapter_path, dbusBTAddress, 0x0e); // Request Firmware Version
+					//bluez_Write_Command(dbus_conn, adapter_path, dbusBTAddress, 0x0d); // Request Hardware Version
+					//bluez_Write_Command(dbus_conn, adapter_path, dbusBTAddress, 0x08); // Request battery level
+					//bluez_Write_Command(dbus_conn, adapter_path, dbusBTAddress, 0x0c); // Request Request MAC address and serial
+					//bluez_Write_Command(dbus_conn, adapter_path, dbusBTAddress, 0x07); // Request temperature offset
+					//bluez_Write_Command(dbus_conn, adapter_path, dbusBTAddress, 0x06); // Request humidity offset
+					//bluez_Write_Command(dbus_conn, adapter_path, dbusBTAddress, 0x04); // Request temperature alarm config
+					//bluez_Write_Command(dbus_conn, adapter_path, dbusBTAddress, 0x03); // Request humidity alarm config
+
+					auto GoveeDataControl = GoveeDevice->second.bluez_Characteristics.find("494e5445-4c4c-495f-524f-434b535f2012");
+					if (GoveeDataControl != GoveeDevice->second.bluez_Characteristics.end())
 					{
-						if (DBUS_TYPE_STRING == dbus_message_iter_get_arg_type(&array_iter))
+						// https://stackoverflow.com/questions/44135462/org-bluez-gattcharacteristic1-writevalue-method
+						// https://git.kernel.org/pub/scm/bluetooth/bluez.git/tree/doc/org.bluez.GattCharacteristic.rst
+						// parameter should have a signature of aya{sv}
+						DBusMessage* dbus_msg_write = dbus_message_new_method_call("org.bluez", GoveeDataControl->second.c_str(), "org.bluez.GattCharacteristic1", "WriteValue");
+						DBusMessageIter iterParameter;
+						dbus_message_iter_init_append(dbus_msg_write, &iterParameter);
+						DBusMessageIter iterArray;
+						// build parameter that matches the signature "ay"
+						dbus_message_iter_open_container(&iterParameter, DBUS_TYPE_ARRAY, DBUS_TYPE_BYTE_AS_STRING, &iterArray);
+						std::array<uint8_t, 20> buf{ 0x33, 0x01 };
+						time_t TimeDownloadStart(0);
+						time(&TimeDownloadStart);
+						TimeDownloadStart = (TimeDownloadStart / 60) * 60; // trick to align time on minute interval
+						uint16_t DataPointsToRequest = 0xffff;
+						time_t LastDownloadTime = 0;
+						auto CurrentDeviceMap = GoveeDevices.find(dbusBTAddress);
+						if (CurrentDeviceMap != GoveeDevices.end())
+							LastDownloadTime = CurrentDeviceMap->second.GetLastDownload();
+						if (((TimeDownloadStart - LastDownloadTime) / 60) < 0xffff)
+							DataPointsToRequest = (TimeDownloadStart - LastDownloadTime) / 60;
+#ifdef DEBUG
+						DataPointsToRequest = 123; // this saves a huge amount of time
+#endif // DEBUG
+						buf[2] = uint8_t(DataPointsToRequest >> 8);	// high byte of requested start time
+						buf[3] = uint8_t(DataPointsToRequest);		// low byte of requested start time
+						buf[5] = uint8_t(0x01);						// low byte of requested stop time. buf[4] is high byte of requested stop time, it's already 0.
+						// Create a checksum in the last byte by XOR each of the buffer bytes.
+						buf.back() = 0;
+						for (auto index = std::size_t(0); index < buf.size() - 1; index++)
+							buf.back() ^= buf[index];
+						std::array<uint8_t, 16> SessionKey{ GoveeDevice->second.GetSessionKey() };
+						buf = encrypt_packet(buf, SessionKey);
+						for (auto& a : buf)
+							dbus_message_iter_append_basic(&iterArray, DBUS_TYPE_BYTE, &a);
+						dbus_message_iter_close_container(&iterParameter, &iterArray);
+						// https://github.com/szeged/blurz/issues/7
+						// https://www.bluez.org/bluez-5-api-introduction-and-porting-guide/
+						// https://stackoverflow.com/questions/44135462/org-bluez-gattcharacteristic1-writevalue-method
+						// https://stackoverflow.com/questions/70934170/bluez-5-migration-discoverservices-does-not-exist
+
+						// build parameter that matches the signature "a{sv}"
+						// https://stackoverflow.com/questions/29973486/d-bus-how-to-create-and-send-a-dict
+						DBusMessageIter iterArray2;
+						dbus_message_iter_open_container(&iterParameter, DBUS_TYPE_ARRAY, "{sv}", &iterArray2);
+						DBusMessageIter iterDict;
+						dbus_message_iter_open_container(&iterArray2, DBUS_TYPE_DICT_ENTRY, NULL, &iterDict);
+						const char* Key = "type";
+						dbus_message_iter_append_basic(&iterDict, DBUS_TYPE_STRING, static_cast<void*>(&Key));
+						DBusMessageIter iterVariant;
+						dbus_message_iter_open_container(&iterDict, DBUS_TYPE_VARIANT, DBUS_TYPE_STRING_AS_STRING, &iterVariant);
+						const char* Value = "request";
+						dbus_message_iter_append_basic(&iterVariant, DBUS_TYPE_STRING, static_cast<void*>(&Value));
+						dbus_message_iter_close_container(&iterDict, &iterVariant);
+						dbus_message_iter_close_container(&iterArray2, &iterDict);
+#ifdef WRITEVALUE_OFFSET
+						DBusMessageIter iterDict2;
+						dbus_message_iter_open_container(&iterArray2, DBUS_TYPE_DICT_ENTRY, NULL, &iterDict2);
+						const char* Key = "offset";
+						dbus_message_iter_append_basic(&iterDict2, DBUS_TYPE_STRING, static_cast<void*>(&Key));
+						DBusMessageIter iterVariant;
+						dbus_message_iter_open_container(&iterDict2, DBUS_TYPE_VARIANT, DBUS_TYPE_UINT16_AS_STRING, &iterVariant);
+						uint16_t Value = 0;
+						dbus_message_iter_append_basic(&iterVariant, DBUS_TYPE_UINT16, static_cast<void*>(&Value));
+						dbus_message_iter_close_container(&iterDict2, &iterVariant);
+						dbus_message_iter_close_container(&iterArray2, &iterDict2);
+#endif // WRITEVALUE_OFFSET
+						dbus_message_iter_close_container(&iterParameter, &iterArray2);
+
+						DBusError dbus_error;
+						dbus_error_init(&dbus_error);
+						dbus_connection_send(dbus_conn, dbus_msg_write, nullptr);
+						if (dbus_error_is_set(&dbus_error))
 						{
-							const char* str;
-							dbus_message_iter_get_basic(&array_iter, &str);
-							ssOutput << "[                   ] [" << ba2string(dbusBTAddress) << "] UUID: " << str << std::endl;
+							ssOutput << ": Error: " << dbus_error.message << " " << __FILE__ << "(" << __LINE__ << ")" << std::endl;
+							dbus_error_free(&dbus_error);
 						}
-						else 
-							ssOutput << " " << dbus_message_iter_type_to_string(dbus_message_iter_get_arg_type(&array_iter));
-					} while (dbus_message_iter_next(&array_iter));
-					break;
+						if (ConsoleVerbosity > 3)
+						{
+							ssOutput << "[                   ] " << dbus_message_get_path(dbus_msg_write) << ": " << dbus_message_get_interface(dbus_msg_write) << ": " << dbus_message_get_member(dbus_msg_write);
+							ssOutput << ": " << std::hex;
+							buf = decrypt_packet(buf, SessionKey);
+							for (auto& iterator : buf)
+								ssOutput << std::setfill('0') << std::setw(2) << unsigned(iterator);
+							ssOutput << std::dec << std::endl;
+						}
+						dbus_message_unref(dbus_msg_write);
+
+						if (ConsoleVerbosity > 0)
+							ssOutput << "[" << getTimeISO8601(true) << "] ";
+						ssOutput << "Request Download from device: [" << ba2string(dbusBTAddress) << "]";
+						ssOutput << " " << timeToExcelLocal(TimeDownloadStart - (DataPointsToRequest * 60)) << " " << timeToExcelLocal(TimeDownloadStart);
+						ssOutput << " (" << std::dec << DataPointsToRequest << ")";
+						auto downloadtype = AllThermometers.find(dbusBTAddress);
+						if (downloadtype != AllThermometers.end())
+							ssOutput << " " << ThermometerType2String(downloadtype->second);
+						ssOutput << std::endl;
+					}
 				}
-				// Add more cases as needed for other types
-				default:
-					ssOutput << " Unsupported variant type: " << dbus_message_iter_type_to_string(type);
-					break;
+#ifdef OLD_GET_UUIDS
+			const std::string ObjectPathDevice(bluez_bdaddr2DevicePath(adapter_path, dbusBTAddress));
+			DBusMessage* dbus_msg_getall_services = dbus_message_new_method_call("org.bluez", ObjectPathDevice.c_str(), "org.freedesktop.DBus.Properties", "Get");
+			DBusMessageIter iterParameter;
+			dbus_message_iter_init_append(dbus_msg_getall_services, &iterParameter);
+			const char* cpDevice = "org.bluez.Device1";
+			dbus_message_iter_append_basic(&iterParameter, DBUS_TYPE_STRING, &cpDevice);
+			const char* cpServiceData = "UUIDs";
+			dbus_message_iter_append_basic(&iterParameter, DBUS_TYPE_STRING, &cpServiceData);
+			DBusError dbus_error;
+			dbus_error_init(&dbus_error); // https://dbus.freedesktop.org/doc/api/html/group__DBusErrors.html#ga8937f0b7cdf8554fa6305158ce453fbe
+			DBusMessage* dbus_reply_getall_services = dbus_connection_send_with_reply_and_block(dbus_conn, dbus_msg_getall_services, DBUS_TIMEOUT_USE_DEFAULT, &dbus_error); // https://dbus.freedesktop.org/doc/api/html/group__DBusConnection.html#ga8d6431f17a9e53c9446d87c2ba8409f0
+			if (ConsoleVerbosity > 0)
+				ssOutput << "[-------------------] ";
+			ssOutput << dbus_message_get_path(dbus_msg_getall_services) << ": " << dbus_message_get_interface(dbus_msg_getall_services) << ": " << dbus_message_get_member(dbus_msg_getall_services);
+			ssOutput << " " << std::string(cpDevice) << " " << std::string(cpServiceData);
+			if (!dbus_reply_getall_services)
+			{
+				if (dbus_error_is_set(&dbus_error))
+				{
+					ssOutput << ": Error: " << dbus_error.message << " " << __FILE__ << "(" << __LINE__ << ")" << std::endl;
+					dbus_error_free(&dbus_error);
+				}
+			}
+			else
+			{
+				const std::string dbus_reply_Signature(dbus_message_get_signature(dbus_reply_getall_services));
+				ssOutput << ": Reply Signature (" << dbus_reply_Signature << ")" << std::endl;
+				/*
+					What is returned is a variant with an array of strings, each string being the UUID of a service.
+					[2025-02-04T20:51:28] [A4:C1:38:DC:CC:3D] (Temp) 17.9°C (Humidity)  47.8% (Battery) 100% (GVH5174)
+					[                   ] bluez_device_connect /org/bluez/hci0 A4:C1:38:DC:CC:3D
+					[-------------------] /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D: org.bluez.Device1: Connect
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_PropertiesChanged org.bluez.Device1
+					[                   ] [A4:C1:38:DC:CC:3D] Connected: true
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service0008 org.freedesktop.DBus.Introspectable
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service0008 org.bluez.GattService1
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service0008 org.freedesktop.DBus.Properties
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service0008/char0009 org.freedesktop.DBus.Introspectable
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service0008/char0009 org.bluez.GattCharacteristic1
+					[                   ] [A4:C1:38:DC:CC:3D] UUID: 00002a05-0000-1000-8000-00805f9b34fb
+					[                   ] [A4:C1:38:DC:CC:3D] Service
+					[                   ] [A4:C1:38:DC:CC:3D] Value
+					[                   ] [A4:C1:38:DC:CC:3D] Notifying
+					[                   ] [A4:C1:38:DC:CC:3D] Flags
+					[                   ] [A4:C1:38:DC:CC:3D] MTU
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service0008/char0009 org.freedesktop.DBus.Properties
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service0008/char0009/desc000b org.freedesktop.DBus.Introspectable
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service0008/char0009/desc000b org.bluez.GattDescriptor1
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service0008/char0009/desc000b org.freedesktop.DBus.Properties
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000c org.freedesktop.DBus.Introspectable
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000c org.bluez.GattService1
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000c org.freedesktop.DBus.Properties
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000c/char000d org.freedesktop.DBus.Introspectable
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000c/char000d org.bluez.GattCharacteristic1
+					[                   ] [A4:C1:38:DC:CC:3D] UUID: 00002a50-0000-1000-8000-00805f9b34fb
+					[                   ] [A4:C1:38:DC:CC:3D] Service
+					[                   ] [A4:C1:38:DC:CC:3D] Value
+					[                   ] [A4:C1:38:DC:CC:3D] Flags
+					[                   ] [A4:C1:38:DC:CC:3D] MTU
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000c/char000d org.freedesktop.DBus.Properties
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f org.freedesktop.DBus.Introspectable
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f org.bluez.GattService1
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f org.freedesktop.DBus.Properties
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0010 org.freedesktop.DBus.Introspectable
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0010 org.bluez.GattCharacteristic1
+					[                   ] [A4:C1:38:DC:CC:3D] UUID: 494e5445-4c4c-495f-524f-434b535f2011
+					[                   ] [A4:C1:38:DC:CC:3D] Service
+					[                   ] [A4:C1:38:DC:CC:3D] Value
+					[                   ] [A4:C1:38:DC:CC:3D] Notifying
+					[                   ] [A4:C1:38:DC:CC:3D] Flags
+					[                   ] [A4:C1:38:DC:CC:3D] NotifyAcquired
+					[                   ] [A4:C1:38:DC:CC:3D] MTU
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0010 org.freedesktop.DBus.Properties
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0010/desc0012 org.freedesktop.DBus.Introspectable
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0010/desc0012 org.bluez.GattDescriptor1
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0010/desc0012 org.freedesktop.DBus.Properties
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0010/desc0013 org.freedesktop.DBus.Introspectable
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0010/desc0013 org.bluez.GattDescriptor1
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0010/desc0013 org.freedesktop.DBus.Properties
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0014 org.freedesktop.DBus.Introspectable
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0014 org.bluez.GattCharacteristic1
+					[                   ] [A4:C1:38:DC:CC:3D] UUID: 494e5445-4c4c-495f-524f-434b535f2012
+					[                   ] [A4:C1:38:DC:CC:3D] Service
+					[                   ] [A4:C1:38:DC:CC:3D] Value
+					[                   ] [A4:C1:38:DC:CC:3D] Notifying
+					[                   ] [A4:C1:38:DC:CC:3D] Flags
+					[                   ] [A4:C1:38:DC:CC:3D] NotifyAcquired
+					[                   ] [A4:C1:38:DC:CC:3D] MTU
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0014 org.freedesktop.DBus.Properties
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0014/desc0016 org.freedesktop.DBus.Introspectable
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0014/desc0016 org.bluez.GattDescriptor1
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0014/desc0016 org.freedesktop.DBus.Properties
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0014/desc0017 org.freedesktop.DBus.Introspectable
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0014/desc0017 org.bluez.GattDescriptor1
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0014/desc0017 org.freedesktop.DBus.Properties
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0018 org.freedesktop.DBus.Introspectable
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0018 org.bluez.GattCharacteristic1
+					[                   ] [A4:C1:38:DC:CC:3D] UUID: 494e5445-4c4c-495f-524f-434b535f2013
+					[                   ] [A4:C1:38:DC:CC:3D] Service
+					[                   ] [A4:C1:38:DC:CC:3D] Value
+					[                   ] [A4:C1:38:DC:CC:3D] Notifying
+					[                   ] [A4:C1:38:DC:CC:3D] Flags
+					[                   ] [A4:C1:38:DC:CC:3D] NotifyAcquired
+					[                   ] [A4:C1:38:DC:CC:3D] MTU
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0018 org.freedesktop.DBus.Properties
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0018/desc001a org.freedesktop.DBus.Introspectable
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0018/desc001a org.bluez.GattDescriptor1
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0018/desc001a org.freedesktop.DBus.Properties
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0018/desc001b org.freedesktop.DBus.Introspectable
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0018/desc001b org.bluez.GattDescriptor1
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0018/desc001b org.freedesktop.DBus.Properties
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service001c org.freedesktop.DBus.Introspectable
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service001c org.bluez.GattService1
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service001c org.freedesktop.DBus.Properties
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service001c/char001d org.freedesktop.DBus.Introspectable
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service001c/char001d org.bluez.GattCharacteristic1
+					[                   ] [A4:C1:38:DC:CC:3D] UUID: 00010203-0405-0607-0809-0a0b0c0d2b12
+					[                   ] [A4:C1:38:DC:CC:3D] Service
+					[                   ] [A4:C1:38:DC:CC:3D] Value
+					[                   ] [A4:C1:38:DC:CC:3D] Flags
+					[                   ] [A4:C1:38:DC:CC:3D] WriteAcquired
+					[                   ] [A4:C1:38:DC:CC:3D] MTU
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service001c/char001d org.freedesktop.DBus.Properties
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service001c/char001d/desc001f org.freedesktop.DBus.Introspectable
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service001c/char001d/desc001f org.bluez.GattDescriptor1
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service001c/char001d/desc001f org.freedesktop.DBus.Properties
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_PropertiesChanged org.bluez.Device1
+					[                   ] [A4:C1:38:DC:CC:3D] UUIDs: 00001800-0000-1000-8000-00805f9b34fb
+					[                   ] [A4:C1:38:DC:CC:3D] UUIDs: 00001801-0000-1000-8000-00805f9b34fb
+					[                   ] [A4:C1:38:DC:CC:3D] UUIDs: 0000180a-0000-1000-8000-00805f9b34fb
+					[                   ] [A4:C1:38:DC:CC:3D] UUIDs: 00010203-0405-0607-0809-0a0b0c0d1912
+					[                   ] [A4:C1:38:DC:CC:3D] UUIDs: 494e5445-4c4c-495f-524f-434b535f4857
+					[                   ] [A4:C1:38:DC:CC:3D] ServicesResolved: true
+					[                   ] bluez_device_download /org/bluez/hci0 A4:C1:38:DC:CC:3D
+					[-------------------] /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D: org.freedesktop.DBus.Properties: Get org.bluez.Device1 UUIDs: Reply Signature (v)
+					[                   ] [A4:C1:38:DC:CC:3D] UUID: 00001800-0000-1000-8000-00805f9b34fb
+					[                   ] [A4:C1:38:DC:CC:3D] UUID: 00001801-0000-1000-8000-00805f9b34fb
+					[                   ] [A4:C1:38:DC:CC:3D] UUID: 0000180a-0000-1000-8000-00805f9b34fb
+					[                   ] [A4:C1:38:DC:CC:3D] UUID: 00010203-0405-0607-0809-0a0b0c0d1912
+					[                   ] [A4:C1:38:DC:CC:3D] UUID: 494e5445-4c4c-495f-524f-434b535f4857
+					[                   ] bluez_device_disconnect /org/bluez/hci0 A4:C1:38:DC:CC:3D
+					[-------------------] /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D: org.bluez.Device1: Disconnect
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_PropertiesChanged org.bluez.Device1
+					[                   ] [A4:C1:38:DC:CC:3D] Modalias
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_PropertiesChanged org.bluez.Device1
+					[                   ] [A4:C1:38:DC:CC:3D] ServicesResolved: false
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_PropertiesChanged org.bluez.Device1
+					[                   ] [A4:C1:38:DC:CC:3D] Connected: false
+				*/
+				DBusMessageIter reply_iter;
+				dbus_message_iter_init(dbus_reply_getall_services, &reply_iter);
+				if (DBUS_TYPE_VARIANT == dbus_message_iter_get_arg_type(&reply_iter))
+				{
+					DBusMessageIter variant_iter;
+					dbus_message_iter_recurse(&reply_iter, &variant_iter);
+					auto type = dbus_message_iter_get_arg_type(&variant_iter);
+					switch (type)
+					{
+					case DBUS_TYPE_STRING:
+					{
+						const char* str;
+						dbus_message_iter_get_basic(&variant_iter, &str);
+						ssOutput << " Decoded string: " << str << std::endl;
+						break;
+					}
+					case DBUS_TYPE_INT32:
+					{
+						int32_t value;
+						dbus_message_iter_get_basic(&variant_iter, &value);
+						ssOutput << " Decoded int32: " << value << std::endl;
+						break;
+					}
+					case DBUS_TYPE_ARRAY:
+					{
+						DBusMessageIter array_iter;
+						dbus_message_iter_recurse(&variant_iter, &array_iter);
+						do
+						{
+							if (DBUS_TYPE_STRING == dbus_message_iter_get_arg_type(&array_iter))
+							{
+								const char* str;
+								dbus_message_iter_get_basic(&array_iter, &str);
+								ssOutput << "[                   ] [" << ba2string(dbusBTAddress) << "] UUID: " << str << std::endl;
+							}
+							else
+								ssOutput << " " << dbus_message_iter_type_to_string(dbus_message_iter_get_arg_type(&array_iter));
+						} while (dbus_message_iter_next(&array_iter));
+						break;
+					}
+					// Add more cases as needed for other types
+					default:
+						ssOutput << " Unsupported variant type: " << dbus_message_iter_type_to_string(type);
+						break;
+					}
+				}
+				dbus_message_unref(dbus_reply_getall_services);
+			}
+			dbus_message_unref(dbus_msg_getall_services);
+#endif // OLD_GET_UUIDS
+		}
+		else if (DeviceTypeMap->second == ThermometerType::RUUVI)
+		{
+			auto RuuviDevice = RuuviDevices.find(dbusBTAddress);
+			if (RuuviDevice != RuuviDevices.end())
+			{
 			}
 		}
-		dbus_message_unref(dbus_reply_getall_services);
 	}
-	dbus_message_unref(dbus_msg_getall_services);
-#endif // OLD_GET_UUIDS
-
 	if (ConsoleVerbosity > 0)
 		std::cout << ssOutput.str();
 	else
@@ -7486,47 +7500,90 @@ int BlueZ_DBus_Mainloop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 											bluez_dbus_msg_InterfacesAdded(dbus_msg, localBTAddress, BT_WhiteList, TimeNow);
 										else if (!dbus_msg_Member.compare("PropertiesChanged"))
 											bluez_dbus_msg_PropertiesChanged(dbus_msg, localBTAddress, BT_WhiteList, TimeNow);
-										auto GoveeDevice = GoveeDevices.find(localBTAddress);
-										if (GoveeDevice != GoveeDevices.end())
+										auto DeviceTypeMap = AllThermometers.find(localBTAddress);
+										if (DeviceTypeMap != AllThermometers.end())
 										{
-											switch (GoveeDevice->second.GetState())
+											if ((DeviceTypeMap->second != ThermometerType::Unknown) && (DeviceTypeMap->second != ThermometerType::RUUVI))
 											{
-											case Govee_Device::ConnectionState::StartConnect:
-												GoveeDevice->second.NextState();
-												bluez_device_connect(dbus_conn, BlueZAdapter.c_str(), localBTAddress);
-												break;
-											case Govee_Device::ConnectionState::StartNotify:
-												GoveeDevice->second.NextState();
-												bluez_enable_notifications(dbus_conn, BlueZAdapter.c_str(), localBTAddress);
-												break;
-											case Govee_Device::ConnectionState::SendTX1:
-												GoveeDevice->second.NextState();
-												bluez_Write_TX(dbus_conn, BlueZAdapter.c_str(), localBTAddress); // this is needed to trigger the authentication process on the Govee device
-												break;
-											case Govee_Device::ConnectionState::SendTX2:
-												GoveeDevice->second.NextState();
-												bluez_Write_TX(dbus_conn, BlueZAdapter.c_str(), localBTAddress, false);
-												//if (ConsoleVerbosity > 0)
-												//	ssOutput << "[" << getTimeISO8601(true) << "] ";
-												//if (ConsoleVerbosity > 3)
-												//	ssOutput << std::boolalpha << "bluez_send_TX1 = " << (GoveeDevice->second.GetState() == Govee_Device::ConnectionState::SendTX1) << " bluez_download: " << (GoveeDevice->second.GetState() == Govee_Device::ConnectionState::StartDownloading);
-												//if (ConsoleVerbosity > 0)
-												//	ssOutput << std::endl;
-												break;
-											case Govee_Device::ConnectionState::StartDownloading:
-												GoveeDevice->second.NextState();
-												bluez_device_download(dbus_conn, BlueZAdapter.c_str(), localBTAddress);
-												break;
-											case Govee_Device::ConnectionState::Disconnect:
-												GoveeDevice->second.NextState();
-												bluez_device_disconnect(dbus_conn, BlueZAdapter.c_str(), localBTAddress);
-												break;
+												// If we have a Govee thermometer, we need to check if we are in the middle of a connection process and if so, continue it.
+												// This is needed because the connection process is asynchronous and can take several seconds to complete.
+												// The connection process is as follows:
+												// 1. Connect to the device
+												// 2. Enable notifications
+												// 3. Send TX1
+												// 4. Send TX2
+												// 5. Start downloading data
+												// 6. Disconnect from the device
+												auto GoveeDevice = GoveeDevices.find(localBTAddress);
+												if (GoveeDevice != GoveeDevices.end())
+												{
+													switch (GoveeDevice->second.GetState())
+													{
+													case Govee_Device::ConnectionState::StartConnect:
+														GoveeDevice->second.NextState();
+														bluez_device_connect(dbus_conn, BlueZAdapter.c_str(), localBTAddress);
+														break;
+													case Govee_Device::ConnectionState::StartNotify:
+														GoveeDevice->second.NextState();
+														bluez_enable_notifications(dbus_conn, BlueZAdapter.c_str(), localBTAddress);
+														break;
+													case Govee_Device::ConnectionState::SendTX1:
+														GoveeDevice->second.NextState();
+														bluez_Write_TX(dbus_conn, BlueZAdapter.c_str(), localBTAddress); // this is needed to trigger the authentication process on the Govee device
+														break;
+													case Govee_Device::ConnectionState::SendTX2:
+														GoveeDevice->second.NextState();
+														bluez_Write_TX(dbus_conn, BlueZAdapter.c_str(), localBTAddress, false);
+														//if (ConsoleVerbosity > 0)
+														//	ssOutput << "[" << getTimeISO8601(true) << "] ";
+														//if (ConsoleVerbosity > 3)
+														//	ssOutput << std::boolalpha << "bluez_send_TX1 = " << (GoveeDevice->second.GetState() == Govee_Device::ConnectionState::SendTX1) << " bluez_download: " << (GoveeDevice->second.GetState() == Govee_Device::ConnectionState::StartDownloading);
+														//if (ConsoleVerbosity > 0)
+														//	ssOutput << std::endl;
+														break;
+													case Govee_Device::ConnectionState::StartDownloading:
+														GoveeDevice->second.NextState();
+														bluez_device_download(dbus_conn, BlueZAdapter.c_str(), localBTAddress);
+														break;
+													case Govee_Device::ConnectionState::Disconnect:
+														GoveeDevice->second.NextState();
+														bluez_device_disconnect(dbus_conn, BlueZAdapter.c_str(), localBTAddress);
+														break;
+													}
+												}
 											}
-										}
-										for (const auto &a : GoveeDevices)
-										{
-											if (a.second.GetLastReading().IsValid() && a.second.GetLastReading().Time > TimeAdvertisment)
-												TimeAdvertisment = a.second.GetLastReading().Time;
+											else if (DeviceTypeMap->second == ThermometerType::RUUVI)
+											{
+												auto RuuviDevice = RuuviDevices.find(localBTAddress);
+												if (RuuviDevice != RuuviDevices.end())
+												{
+													switch (RuuviDevice->second.GetState())
+													{
+													case Ruuvi_Device::ConnectionState::StartConnect:
+														RuuviDevice->second.NextState();
+														bluez_device_connect(dbus_conn, BlueZAdapter.c_str(), localBTAddress);
+														break;
+													case Ruuvi_Device::ConnectionState::StartNotify:
+														RuuviDevice->second.NextState();
+														bluez_enable_notifications(dbus_conn, BlueZAdapter.c_str(), localBTAddress);
+														break;
+													case Ruuvi_Device::ConnectionState::StartDownloading:
+														RuuviDevice->second.NextState();
+														bluez_device_download(dbus_conn, BlueZAdapter.c_str(), localBTAddress);
+														break;
+													case Ruuvi_Device::ConnectionState::Disconnect:
+														RuuviDevice->second.NextState();
+														bluez_device_disconnect(dbus_conn, BlueZAdapter.c_str(), localBTAddress);
+														break;
+													}
+												}
+											}
+											for (const auto& a : GoveeDevices)
+												if (a.second.GetLastReading().IsValid() && a.second.GetLastReading().Time > TimeAdvertisment)
+													TimeAdvertisment = a.second.GetLastReading().Time;
+											for (const auto& a : RuuviDevices)
+												if (a.second.GetLastReading().IsValid() && a.second.GetLastReading().Time > TimeAdvertisment)
+													TimeAdvertisment = a.second.GetLastReading().Time;
 										}
 									}
 									dbus_message_unref(dbus_msg); // Free the message
