@@ -1507,7 +1507,7 @@ Ruuvi_Device::ConnectionState Ruuvi_Device::NextState(void)
 	return(oldState);
 }
 /////////////////////////////////////////////////////////////////////////////
-std::string Nordic2Console(const uint8_t Data[])
+std::string Nordic2Console(const uint8_t Data[11])
 {
 	std::ostringstream ssValue;
 	for (auto index = 0; index < 3; index++)
