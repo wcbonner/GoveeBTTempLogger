@@ -5873,12 +5873,12 @@ void bluez_enable_notifications(DBusConnection* dbus_conn, const char* adapter_p
 		{
 			for (auto& [UUID, Path] : GoveeDevice->second.bluez_Characteristics)
 			{
-				if (!UUID.compare("494e5445-4c4c-495f-524f-434b535f2011") ||
-					!UUID.compare("494e5445-4c4c-495f-524f-434b535f2012") ||
-					!UUID.compare("494e5445-4c4c-495f-524f-434b535f2013") ||
-					!UUID.compare("00010203-0405-0607-0809-0a0b0c0d2b10") ||
-					!UUID.compare("02f00000-0000-0000-0000-00000000ff02") ||
-					!UUID.compare("6e400003-b5a3-f393-e0a9-e50e24dcca9e"))
+				if (!UUID.compare("494e5445-4c4c-495f-524f-434b535f2011") ||	// Govee Device Characteristic
+					!UUID.compare("494e5445-4c4c-495f-524f-434b535f2012") ||	// Govee Command Characteristic
+					!UUID.compare("494e5445-4c4c-495f-524f-434b535f2013") ||	// Govee Data Characteristic
+					!UUID.compare("00010203-0405-0607-0809-0a0b0c0d2b10") ||	// Govee Authentication Notify Characteristic
+					!UUID.compare("02f00000-0000-0000-0000-00000000ff02") ||	// TELINK_OTA Characteristic
+					!UUID.compare("6e400003-b5a3-f393-e0a9-e50e24dcca9e"))		// Ruuvi Nordic UART RX Characteristic
 				{
 					DBusMessage* dbus_msg_enable_notification = dbus_message_new_method_call("org.bluez", Path.c_str(), "org.bluez.GattCharacteristic1", "StartNotify");
 					DBusError dbus_error;
@@ -6407,6 +6407,88 @@ void bluez_device_download(DBusConnection* dbus_conn, const char* adapter_path, 
 			auto RuuviDevice = RuuviDevices.find(dbusBTAddress);
 			if (RuuviDevice != RuuviDevices.end())
 			{
+				auto NordicUartRX = RuuviDevice->second.bluez_Characteristics.find("6e400002-b5a3-f393-e0a9-e50e24dcca9e");
+				if (NordicUartRX != RuuviDevice->second.bluez_Characteristics.end())
+				{
+					// https://stackoverflow.com/questions/44135462/org-bluez-gattcharacteristic1-writevalue-method
+					// https://git.kernel.org/pub/scm/bluetooth/bluez.git/tree/doc/org.bluez.GattCharacteristic.rst
+					// parameter should have a signature of aya{sv}
+					DBusMessage* dbus_msg_write = dbus_message_new_method_call("org.bluez", NordicUartRX->second.c_str(), "org.bluez.GattCharacteristic1", "WriteValue");
+					DBusMessageIter iterParameter;
+					dbus_message_iter_init_append(dbus_msg_write, &iterParameter);
+					DBusMessageIter iterArray;
+					// build parameter that matches the signature "ay"
+					dbus_message_iter_open_container(&iterParameter, DBUS_TYPE_ARRAY, DBUS_TYPE_BYTE_AS_STRING, &iterArray);
+					std::array<uint8_t, 11> buf{ 0x3A, 0x3A, 0x11 };
+					time_t TimeDownloadStart(0);
+					time(&TimeDownloadStart);
+					time_t TimeDownloadOld(TimeDownloadStart - (3600 * 24 * 10)); // 10 days ago
+					uint16_t DataPointsToRequest = 0xffff;
+					time_t LastDownloadTime = 0;
+					auto CurrentDeviceMap = RuuviDevices.find(dbusBTAddress);
+					if (CurrentDeviceMap != RuuviDevices.end())
+						if (CurrentDeviceMap->second.GetLastDownload() > TimeDownloadOld)
+							TimeDownloadOld = CurrentDeviceMap->second.GetLastDownload();
+					buf[3] = (uint8_t)((TimeDownloadStart >> 24U) & 0xFFU); // from re_log_write_timestamp https://github.com/ruuvi/ruuvi.endpoints.c/blob/5a0cf2428d816740b01cb4403b75575eff78b9a3/src/ruuvi_endpoints.c#L126
+					buf[4] = (uint8_t)((TimeDownloadStart >> 16U) & 0xFFU);
+					buf[5] = (uint8_t)((TimeDownloadStart >> 8U) & 0xFFU);
+					buf[6] = (uint8_t)(TimeDownloadStart & 0xFFU);
+					buf[7] = (uint8_t)((TimeDownloadOld >> 24U) & 0xFFU);
+					buf[8] = (uint8_t)((TimeDownloadOld >> 16U) & 0xFFU);
+					buf[9] = (uint8_t)((TimeDownloadOld >> 8U) & 0xFFU);
+					buf[10] = (uint8_t)(TimeDownloadOld & 0xFFU);
+					for (auto& a : buf)
+						dbus_message_iter_append_basic(&iterArray, DBUS_TYPE_BYTE, &a);
+					dbus_message_iter_close_container(&iterParameter, &iterArray);
+					// https://github.com/szeged/blurz/issues/7
+					// https://www.bluez.org/bluez-5-api-introduction-and-porting-guide/
+					// https://stackoverflow.com/questions/44135462/org-bluez-gattcharacteristic1-writevalue-method
+					// https://stackoverflow.com/questions/70934170/bluez-5-migration-discoverservices-does-not-exist
+
+					// build parameter that matches the signature "a{sv}"
+					// https://stackoverflow.com/questions/29973486/d-bus-how-to-create-and-send-a-dict
+					DBusMessageIter iterArray2;
+					dbus_message_iter_open_container(&iterParameter, DBUS_TYPE_ARRAY, "{sv}", &iterArray2);
+					DBusMessageIter iterDict;
+					dbus_message_iter_open_container(&iterArray2, DBUS_TYPE_DICT_ENTRY, NULL, &iterDict);
+					const char* Key = "type";
+					dbus_message_iter_append_basic(&iterDict, DBUS_TYPE_STRING, static_cast<void*>(&Key));
+					DBusMessageIter iterVariant;
+					dbus_message_iter_open_container(&iterDict, DBUS_TYPE_VARIANT, DBUS_TYPE_STRING_AS_STRING, &iterVariant);
+					const char* Value = "request";
+					dbus_message_iter_append_basic(&iterVariant, DBUS_TYPE_STRING, static_cast<void*>(&Value));
+					dbus_message_iter_close_container(&iterDict, &iterVariant);
+					dbus_message_iter_close_container(&iterArray2, &iterDict);
+
+					dbus_message_iter_close_container(&iterParameter, &iterArray2);
+
+					DBusError dbus_error;
+					dbus_error_init(&dbus_error);
+					dbus_connection_send(dbus_conn, dbus_msg_write, nullptr);
+					if (dbus_error_is_set(&dbus_error))
+					{
+						ssOutput << ": Error: " << dbus_error.message << " " << __FILE__ << "(" << __LINE__ << ")" << std::endl;
+						dbus_error_free(&dbus_error);
+					}
+					if (ConsoleVerbosity > 3)
+					{
+						ssOutput << "[                   ] " << dbus_message_get_path(dbus_msg_write) << ": " << dbus_message_get_interface(dbus_msg_write) << ": " << dbus_message_get_member(dbus_msg_write);
+						ssOutput << ": " << std::hex;
+						for (auto& iterator : buf)
+							ssOutput << std::setfill('0') << std::setw(2) << unsigned(iterator);
+						ssOutput << std::dec << std::endl;
+					}
+					dbus_message_unref(dbus_msg_write);
+
+					if (ConsoleVerbosity > 0)
+						ssOutput << "[" << getTimeISO8601(true) << "] ";
+					ssOutput << "Request Download from device: [" << ba2string(dbusBTAddress) << "]";
+					ssOutput << " " << timeToExcelLocal(TimeDownloadOld) << " " << timeToExcelLocal(TimeDownloadStart);
+					auto downloadtype = AllThermometers.find(dbusBTAddress);
+					if (downloadtype != AllThermometers.end())
+						ssOutput << " " << ThermometerType2String(downloadtype->second);
+					ssOutput << std::endl;
+				}
 			}
 		}
 	}
