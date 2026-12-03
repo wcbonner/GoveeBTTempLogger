@@ -3689,6 +3689,11 @@ template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Ha
 	uint16_t offset(0);
 	const auto ConnectedThermometerType = TheDevice.GetModel();
 
+	auto btRVal = hci_le_set_scan_enable(BlueToothDevice_Handle, 0x00, 0x00, bt_TimeOut);
+	if (btRVal < 0)
+		// If the standard scan enable commands fails, try the extended command.
+		btRVal = hci_le_set_ext_scan_enable(BlueToothDevice_Handle, 0x00, 0x00, bt_TimeOut);
+
 	// Save the current HCI filter (Host Controller Interface)
 	struct hci_filter original_filter;
 	socklen_t olen = sizeof(original_filter);
@@ -4799,6 +4804,13 @@ template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Ha
 		if (setsockopt(BlueToothDevice_Handle, SOL_HCI, HCI_FILTER, &original_filter, sizeof(original_filter)) < 0)
 			std::cerr << "[                   ] Error: Could not set socket options: " << strerror(errno) << std::endl;
 	}
+
+	btRVal = hci_le_set_scan_enable(BlueToothDevice_Handle, 0x01, 0x00, bt_TimeOut);
+	if (btRVal < 0)
+		// If the standard scan enable commands fails, try the extended command.
+		btRVal = hci_le_set_ext_scan_enable(BlueToothDevice_Handle, 0x01, 0x00, bt_TimeOut);
+
+
 	if (DataPointsRecieved == 0)
 		TimeDownloadStart = 0;
 	if ((DataPointsRecieved > 0) && (TimeDownloadStart != 0))
@@ -5286,11 +5298,11 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 															auto CurrentDeviceMap = RuuviDevices.find(info->bdaddr);
 															if (CurrentDeviceMap != RuuviDevices.end())
 															{
-																bt_LEScan(BlueToothDevice_Handle, false, BT_WhiteList, HCI_Passive_Scanning);
+																//bt_LEScan(BlueToothDevice_Handle, false, BT_WhiteList, HCI_Passive_Scanning);
 																DownloadTime = BlueZ_HCI_ConnectAndDownload(BlueToothDevice_Handle, CurrentDeviceMap->second, BatteryToRecord);
 																if (DownloadTime > 0)
 																	CurrentDeviceMap->second.SetLastDownload(DownloadTime);
-																btRVal = bt_LEScan(BlueToothDevice_Handle, true, BT_WhiteList, HCI_Passive_Scanning);
+																//btRVal = bt_LEScan(BlueToothDevice_Handle, true, BT_WhiteList, HCI_Passive_Scanning);
 															}
 														}
 														else
@@ -5298,11 +5310,11 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 															auto CurrentDeviceMap = GoveeDevices.find(info->bdaddr);
 															if (CurrentDeviceMap != GoveeDevices.end())
 															{
-																bt_LEScan(BlueToothDevice_Handle, false, BT_WhiteList, HCI_Passive_Scanning);
+																//bt_LEScan(BlueToothDevice_Handle, false, BT_WhiteList, HCI_Passive_Scanning);
 																DownloadTime = BlueZ_HCI_ConnectAndDownload(BlueToothDevice_Handle, CurrentDeviceMap->second, BatteryToRecord);
 																if (DownloadTime > 0)
 																	CurrentDeviceMap->second.SetLastDownload(DownloadTime);
-																btRVal = bt_LEScan(BlueToothDevice_Handle, true, BT_WhiteList, HCI_Passive_Scanning);
+																//btRVal = bt_LEScan(BlueToothDevice_Handle, true, BT_WhiteList, HCI_Passive_Scanning);
 															}
 														}
 														if (btRVal < 0)
