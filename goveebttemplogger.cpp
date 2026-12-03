@@ -3689,206 +3689,138 @@ template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Ha
 	uint16_t offset(0);
 	const auto ConnectedThermometerType = TheDevice.GetModel();
 
-	auto btRVal = hci_le_set_scan_enable(BlueToothDevice_Handle, 0x00, 0x00, bt_TimeOut);
+	auto btRVal = hci_le_set_scan_enable(BlueToothDevice_Handle, 0x00, 0x00, bt_TimeOut*2);
 	if (btRVal < 0)
 		// If the standard scan enable commands fails, try the extended command.
-		btRVal = hci_le_set_ext_scan_enable(BlueToothDevice_Handle, 0x00, 0x00, bt_TimeOut);
-
-	// Save the current HCI filter (Host Controller Interface)
-	struct hci_filter original_filter;
-	socklen_t olen = sizeof(original_filter);
-	if (0 == getsockopt(BlueToothDevice_Handle, SOL_HCI, HCI_FILTER, &original_filter, &olen))
+		btRVal = hci_le_set_ext_scan_enable(BlueToothDevice_Handle, 0x00, 0x00, bt_TimeOut*2);
+	if (btRVal < 0)
 	{
-		// Bluetooth HCI Command - LE Create Connection (BD_ADDR: e3:5e:cc:21:5c:0f (e3:5e:cc:21:5c:0f))
-		uint16_t handle = 0;
-		bool bRandomAddress = (TheBTAddress.b[5] >> 4 == 0xC || TheBTAddress.b[5] >> 4 == 0xD); // If the two most significant bits of the address are set to 1, it is defined as a Random Static Address
-		int iRet = hci_le_create_conn(
-			BlueToothDevice_Handle,
-			96, // interval, Scan Interval: 96 (60 msec)
-			48, // window, Scan Window: 48 (30 msec)
-			0x00, // initiator_filter, Initiator Filter Policy: Use Peer Address (0x00)
-			(bRandomAddress ? LE_RANDOM_ADDRESS : LE_PUBLIC_ADDRESS), // peer_bdaddr_type, Peer Address Type: Public Device Address (0x00)
-			TheBTAddress, // BD_ADDR: e3:5e:cc:21:5c:0f (e3:5e:cc:21:5c:0f)
-			LE_RANDOM_ADDRESS, // own_bdaddr_type, Own Address Type: Random Device Address (0x01)
-			24, // min_interval, Connection Interval Min: 24 (30 msec)
-			40, // max_interval, Connection Interval Max: 40 (50 msec)
-			0, // latency, Connection Latency: 0 (number events)
-			2000, // supervision_timeout, Supervision Timeout: 2000 (20 sec)
-			0, // min_ce_length, Min CE Length: 0 (0 msec)
-			0, // max_ce_length, Max CE Length: 0 (0 msec)
-			&handle,
-			15000);	// A 15 second timeout gives me a better chance of success
 		if (ConsoleVerbosity > 0)
-			std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] hci_le_create_conn Return(" << std::dec << iRet << ") handle (" << std::hex << std::setw(4) << std::setfill('0') << handle << ")" << std::endl;
-#ifdef BT_READ_REMOTE_FEATURES
-		if ((iRet == 0) && (handle != 0))
+			std::cout << "[                   ] Error: Failed to disable scan: " << strerror(errno) << " (" << errno << ")" << std::endl;
+	}
+	else
+	{
+		// Save the current HCI filter (Host Controller Interface)
+		struct hci_filter original_filter;
+		socklen_t olen = sizeof(original_filter);
+		if (0 == getsockopt(BlueToothDevice_Handle, SOL_HCI, HCI_FILTER, &original_filter, &olen))
 		{
-			// Bluetooth HCI Command - LE Read Remote Features
-			uint8_t features[8];
-			if (hci_le_read_remote_features(BlueToothDevice_Handle, handle, features, 15000) != -1)
+			// Bluetooth HCI Command - LE Create Connection (BD_ADDR: e3:5e:cc:21:5c:0f (e3:5e:cc:21:5c:0f))
+			uint16_t handle = 0;
+			bool bRandomAddress = (TheBTAddress.b[5] >> 4 == 0xC || TheBTAddress.b[5] >> 4 == 0xD); // If the two most significant bits of the address are set to 1, it is defined as a Random Static Address
+			int iRet = hci_le_create_conn(
+				BlueToothDevice_Handle,
+				96, // interval, Scan Interval: 96 (60 msec)
+				48, // window, Scan Window: 48 (30 msec)
+				0x00, // initiator_filter, Initiator Filter Policy: Use Peer Address (0x00)
+				(bRandomAddress ? LE_RANDOM_ADDRESS : LE_PUBLIC_ADDRESS), // peer_bdaddr_type, Peer Address Type: Public Device Address (0x00)
+				TheBTAddress, // BD_ADDR: e3:5e:cc:21:5c:0f (e3:5e:cc:21:5c:0f)
+				LE_RANDOM_ADDRESS, // own_bdaddr_type, Own Address Type: Random Device Address (0x01)
+				24, // min_interval, Connection Interval Min: 24 (30 msec)
+				40, // max_interval, Connection Interval Max: 40 (50 msec)
+				0, // latency, Connection Latency: 0 (number events)
+				2000, // supervision_timeout, Supervision Timeout: 2000 (20 sec)
+				0, // min_ce_length, Min CE Length: 0 (0 msec)
+				0, // max_ce_length, Max CE Length: 0 (0 msec)
+				&handle,
+				15000);	// A 15 second timeout gives me a better chance of success
+			if (ConsoleVerbosity > 0)
+				std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] hci_le_create_conn Return(" << std::dec << iRet << ") handle (" << std::hex << std::setw(4) << std::setfill('0') << handle << ")" << std::endl;
+#ifdef BT_READ_REMOTE_FEATURES
+			if ((iRet == 0) && (handle != 0))
 			{
-				char* cp = lmp_featurestostr(features, "", 50);
-				if (cp != NULL)
+				// Bluetooth HCI Command - LE Read Remote Features
+				uint8_t features[8];
+				if (hci_le_read_remote_features(BlueToothDevice_Handle, handle, features, 15000) != -1)
 				{
-					std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "]     Features: " << cp << std::endl;
-					bt_free(cp);
+					char* cp = lmp_featurestostr(features, "", 50);
+					if (cp != NULL)
+					{
+						std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "]     Features: " << cp << std::endl;
+						bt_free(cp);
+					}
 				}
 			}
-		}
 #endif
 #ifdef BT_READ_REMOTE_VERSION
-		if ((iRet == 0) && (handle != 0))
-		{
-			// Bluetooth HCI Command - Read Remote Version Information
-			struct hci_version ver;
-			iRet = hci_read_remote_version(BlueToothDevice_Handle, handle, &ver, 15000);
-			if (iRet != -1)
+			if ((iRet == 0) && (handle != 0))
 			{
-				std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "]      Version: " << lmp_vertostr(ver.lmp_ver) << std::endl;
-				std::cout << "[-------------------] [" << ba2string(TheBTAddress) << "]   Subversion: " << std::hex << std::setw(2) << std::setfill('0') << ver.lmp_subver << std::endl;
-				std::cout << "[-------------------] [" << ba2string(TheBTAddress) << "] Manufacturer: " << bt_compidtostr(ver.manufacturer) << std::endl;
+				// Bluetooth HCI Command - Read Remote Version Information
+				struct hci_version ver;
+				iRet = hci_read_remote_version(BlueToothDevice_Handle, handle, &ver, 15000);
+				if (iRet != -1)
+				{
+					std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "]      Version: " << lmp_vertostr(ver.lmp_ver) << std::endl;
+					std::cout << "[-------------------] [" << ba2string(TheBTAddress) << "]   Subversion: " << std::hex << std::setw(2) << std::setfill('0') << ver.lmp_subver << std::endl;
+					std::cout << "[-------------------] [" << ba2string(TheBTAddress) << "] Manufacturer: " << bt_compidtostr(ver.manufacturer) << std::endl;
+				}
 			}
-		}
 #endif
 #ifdef BT_CONN_UPDATE
-		if ((iRet == 0) && (handle != 0))
-		{
-			iRet = hci_le_conn_update(
-				BlueToothDevice_Handle,
-				handle,
-				6,		//Connection Interval Min : 6 (7.5 msec)
-				6,		//Connection Interval Max : 6 (7.5 msec)
-				0,		//Connection Latency : 0 (number events)
-				2000,	//Supervision Timeout : 2000 (20 sec)
-				bt_TimeOut);
-		}
-#endif
-		if ((iRet == 0) && (handle != 0))
-		{
-			// allocate a socket
-			int l2cap_socket = socket(AF_BLUETOOTH, SOCK_SEQPACKET, BTPROTO_L2CAP);
-			if (l2cap_socket < 0)
+			if ((iRet == 0) && (handle != 0))
 			{
-				if (ConsoleVerbosity > 0)
-					std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] Failed to create L2CAP socket: " << strerror(errno) << " (" << errno << ")" << std::endl;
+				iRet = hci_le_conn_update(
+					BlueToothDevice_Handle,
+					handle,
+					6,		//Connection Interval Min : 6 (7.5 msec)
+					6,		//Connection Interval Max : 6 (7.5 msec)
+					0,		//Connection Latency : 0 (number events)
+					2000,	//Supervision Timeout : 2000 (20 sec)
+					bt_TimeOut);
 			}
-			else
+#endif
+			if ((iRet == 0) && (handle != 0))
 			{
-				/* Set up source address */
-				struct sockaddr_l2 srcaddr;
-				memset(&srcaddr, 0, sizeof(srcaddr));
-				srcaddr.l2_family = AF_BLUETOOTH;
-				srcaddr.l2_cid = htobs(ATT_CID);
-				srcaddr.l2_bdaddr_type = BDADDR_LE_RANDOM;
-				if (bind(l2cap_socket, (struct sockaddr*)&srcaddr, sizeof(srcaddr)) < 0)
+				// allocate a socket
+				int l2cap_socket = socket(AF_BLUETOOTH, SOCK_SEQPACKET, BTPROTO_L2CAP);
+				if (l2cap_socket < 0)
 				{
 					if (ConsoleVerbosity > 0)
-						std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] Failed to bind L2CAP socket: " << strerror(errno) << " (" << errno << ")" << std::endl;
-					close(l2cap_socket);
+						std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] Failed to create L2CAP socket: " << strerror(errno) << " (" << errno << ")" << std::endl;
 				}
 				else
 				{
-					/* Set up destination address */
-					struct sockaddr_l2 dstaddr;
-					memset(&dstaddr, 0, sizeof(dstaddr));
-					dstaddr.l2_family = AF_BLUETOOTH;
-					dstaddr.l2_cid = htobs(ATT_CID);
-					dstaddr.l2_bdaddr_type = bRandomAddress ? BDADDR_LE_RANDOM : BDADDR_LE_PUBLIC;
-					bacpy(&dstaddr.l2_bdaddr, &TheBTAddress);
-					if (connect(l2cap_socket, (struct sockaddr*)&dstaddr, sizeof(dstaddr)) < 0)
+					/* Set up source address */
+					struct sockaddr_l2 srcaddr;
+					memset(&srcaddr, 0, sizeof(srcaddr));
+					srcaddr.l2_family = AF_BLUETOOTH;
+					srcaddr.l2_cid = htobs(ATT_CID);
+					srcaddr.l2_bdaddr_type = BDADDR_LE_RANDOM;
+					if (bind(l2cap_socket, (struct sockaddr*)&srcaddr, sizeof(srcaddr)) < 0)
 					{
 						if (ConsoleVerbosity > 0)
-							std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] Failed to connect: " << strerror(errno) << " (" << errno << ")" << (bRandomAddress ? " BDADDR_LE_RANDOM" : " BDADDR_LE_PUBLIC") << std::endl;
+							std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] Failed to bind L2CAP socket: " << strerror(errno) << " (" << errno << ")" << std::endl;
 						close(l2cap_socket);
 					}
 					else
 					{
-						if (ConsoleVerbosity > 0)
-							std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] Connected L2CAP LE connection on ATT channel: " << ATT_CID << (bRandomAddress ? " BDADDR_LE_RANDOM" : " BDADDR_LE_PUBLIC") << std::endl;
-
-						unsigned char buf[HCI_MAX_EVENT_SIZE] = { 0 };
-						std::vector<BlueToothService> BTServices;
-						// First we query the device to get the list of SERVICES.
-						// What I end up with is a starting handle, ending handle, and either 16 bit or 128 bit UUID for the service.
-						GATT_DeclarationPacket primary_service_declaration = { BT_ATT_OP_READ_BY_GRP_TYPE_REQ, 0x0001, 0xffff, GATT_PRIM_SVC_UUID };
-						do {
-							if (ConsoleVerbosity > 1)
-								std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] ==> Read By Group Type Request, GATT Primary Service Declaration, Handles: 0x" << std::hex << std::setw(4) << std::setfill('0') << primary_service_declaration.starting_handle << "..0x" << std::hex << std::setw(4) << std::setfill('0') << primary_service_declaration.ending_handle << std::endl;
-							if (-1 == send(l2cap_socket, &primary_service_declaration, sizeof(primary_service_declaration), 0))
-								buf[0] = BT_ATT_OP_ERROR_RSP;
-							else
-							{
-								auto bufDataLen = recv(l2cap_socket, buf, sizeof(buf), 0);
-								if (-1 == bufDataLen)
-									buf[0] = BT_ATT_OP_ERROR_RSP;
-								else
-								{
-									if (buf[0] == BT_ATT_OP_READ_BY_GRP_TYPE_RSP)
-									{
-										for (auto AttributeOffset = 2; AttributeOffset < bufDataLen; AttributeOffset += buf[1])
-										{
-											if (buf[1] == 6) // length of Handle/Value Pair
-											{
-												struct bt_attribute_data_uuid16 { uint16_t starting_handle; uint16_t ending_handle; uint16_t UUID; } *attribute_data = (bt_attribute_data_uuid16*)&(buf[AttributeOffset]);
-												bt_uuid_t theUUID;
-												bt_uuid16_create(&theUUID, attribute_data->UUID);
-												if (ConsoleVerbosity > 1)
-													std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== Handles: 0x" << std::hex << std::setw(4) << std::setfill('0') << attribute_data->starting_handle << "..0x" << std::setw(4) << std::setfill('0') << attribute_data->ending_handle << " UUID: " << bt_UUID_2_String(&theUUID) << std::endl;
-												primary_service_declaration.starting_handle = attribute_data->ending_handle + 1;
-												BlueToothService bts = { theUUID, attribute_data->starting_handle, attribute_data->ending_handle };
-												BTServices.push_back(bts);
-											}
-											else if (buf[1] == 20) // length of Handle/Value Pair
-											{
-												// UUID: 57485f534b434f525f494c4c45544e49 = WH_SKCOR_ILLETNI
-												struct bt_attribute_data_uuid128 { uint16_t starting_handle; uint16_t ending_handle; uint128_t UUID; } *attribute_data = (bt_attribute_data_uuid128*)&(buf[AttributeOffset]);
-												// reverse bitorder of 128 bit UUID
-												uint128_t UUID_data({ attribute_data->UUID.data[15], attribute_data->UUID.data[14], attribute_data->UUID.data[13], attribute_data->UUID.data[12], attribute_data->UUID.data[11], attribute_data->UUID.data[10], attribute_data->UUID.data[9], attribute_data->UUID.data[8], attribute_data->UUID.data[7], attribute_data->UUID.data[6], attribute_data->UUID.data[5], attribute_data->UUID.data[4], attribute_data->UUID.data[3], attribute_data->UUID.data[2], attribute_data->UUID.data[1], attribute_data->UUID.data[0] });
-												bt_uuid_t theUUID;
-												bt_uuid128_create(&theUUID, UUID_data);
-												if (ConsoleVerbosity > 1)
-													std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== Handles: 0x" << std::hex << std::setw(4) << std::setfill('0') << attribute_data->starting_handle << "..0x" << std::setw(4) << std::setfill('0') << attribute_data->ending_handle << " UUID: " << bt_UUID_2_String(&theUUID) << std::endl;
-												primary_service_declaration.starting_handle = attribute_data->ending_handle + 1;
-												BlueToothService bts = { theUUID, attribute_data->starting_handle, attribute_data->ending_handle };
-												BTServices.push_back(bts);
-											}
-										}
-									}
-								}
-							}
-						} while (buf[0] != BT_ATT_OP_ERROR_RSP);
-						if (ConsoleVerbosity > 1)
-							std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== BT_ATT_OP_READ_BY_GRP_TYPE_REQ GATT_PRIM_SVC_UUID BT_ATT_OP_ERROR_RSP" << std::endl;
-
-						// Next I go through my stored set of SERVICES requesting CHARACTERISTICS based on the combination of starting handle and ending handle
-						for (auto bts = BTServices.begin(); bts != BTServices.end(); bts++)
+						/* Set up destination address */
+						struct sockaddr_l2 dstaddr;
+						memset(&dstaddr, 0, sizeof(dstaddr));
+						dstaddr.l2_family = AF_BLUETOOTH;
+						dstaddr.l2_cid = htobs(ATT_CID);
+						dstaddr.l2_bdaddr_type = bRandomAddress ? BDADDR_LE_RANDOM : BDADDR_LE_PUBLIC;
+						bacpy(&dstaddr.l2_bdaddr, &TheBTAddress);
+						if (connect(l2cap_socket, (struct sockaddr*)&dstaddr, sizeof(dstaddr)) < 0)
 						{
-							GATT_DeclarationPacket gatt_include_declaration = { BT_ATT_OP_READ_BY_TYPE_REQ, bts->starting_handle, bts->ending_handle, GATT_INCLUDE_UUID };
-							do {
-								if (ConsoleVerbosity > 1)
-									std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] ==> Read By Type Request, GATT Include Declaration, Handles: 0x" << std::hex << std::setw(4) << std::setfill('0') << gatt_include_declaration.starting_handle << "..0x" << std::hex << std::setw(4) << std::setfill('0') << gatt_include_declaration.ending_handle << std::endl;
-								if (-1 == send(l2cap_socket, &gatt_include_declaration, sizeof(gatt_include_declaration), 0))
-									buf[0] = BT_ATT_OP_ERROR_RSP;
-								else
-								{
-									auto bufDataLen = recv(l2cap_socket, buf, sizeof(buf), 0);
-									if (-1 == bufDataLen)
-										buf[0] = BT_ATT_OP_ERROR_RSP;
-									else
-									{
-										// TODO: Here I need to interpret the buffer, figure out what the maximum handle is, and increase the starting handle
-										buf[0] = BT_ATT_OP_ERROR_RSP; // Since I'm not interpreting this response right now, I'm assigning the buffer that moves us to the next feature.
-									}
-								}
-							} while (buf[0] != BT_ATT_OP_ERROR_RSP);
-							if (ConsoleVerbosity > 1)
-								std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== BT_ATT_OP_READ_BY_TYPE_REQ GATT_INCLUDE_UUID BT_ATT_OP_ERROR_RSP" << std::endl;
+							if (ConsoleVerbosity > 0)
+								std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] Failed to connect: " << strerror(errno) << " (" << errno << ")" << (bRandomAddress ? " BDADDR_LE_RANDOM" : " BDADDR_LE_PUBLIC") << std::endl;
+							close(l2cap_socket);
+						}
+						else
+						{
+							if (ConsoleVerbosity > 0)
+								std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] Connected L2CAP LE connection on ATT channel: " << ATT_CID << (bRandomAddress ? " BDADDR_LE_RANDOM" : " BDADDR_LE_PUBLIC") << std::endl;
 
-							GATT_DeclarationPacket gatt_characteristic_declaration = { BT_ATT_OP_READ_BY_TYPE_REQ, bts->starting_handle, bts->ending_handle, GATT_CHARAC_UUID };
+							unsigned char buf[HCI_MAX_EVENT_SIZE] = { 0 };
+							std::vector<BlueToothService> BTServices;
+							// First we query the device to get the list of SERVICES.
+							// What I end up with is a starting handle, ending handle, and either 16 bit or 128 bit UUID for the service.
+							GATT_DeclarationPacket primary_service_declaration = { BT_ATT_OP_READ_BY_GRP_TYPE_REQ, 0x0001, 0xffff, GATT_PRIM_SVC_UUID };
 							do {
 								if (ConsoleVerbosity > 1)
-									std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] ==> Read By Type Request, GATT Characteristic Declaration, Handles: 0x" << std::hex << std::setw(4) << std::setfill('0') << gatt_characteristic_declaration.starting_handle << "..0x" << std::hex << std::setw(4) << std::setfill('0') << gatt_characteristic_declaration.ending_handle << std::endl;
-								if (-1 == send(l2cap_socket, &gatt_characteristic_declaration, sizeof(gatt_characteristic_declaration), 0))
+									std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] ==> Read By Group Type Request, GATT Primary Service Declaration, Handles: 0x" << std::hex << std::setw(4) << std::setfill('0') << primary_service_declaration.starting_handle << "..0x" << std::hex << std::setw(4) << std::setfill('0') << primary_service_declaration.ending_handle << std::endl;
+								if (-1 == send(l2cap_socket, &primary_service_declaration, sizeof(primary_service_declaration), 0))
 									buf[0] = BT_ATT_OP_ERROR_RSP;
 								else
 								{
@@ -3897,105 +3829,51 @@ template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Ha
 										buf[0] = BT_ATT_OP_ERROR_RSP;
 									else
 									{
-										if (buf[0] == BT_ATT_OP_READ_BY_TYPE_RSP)
+										if (buf[0] == BT_ATT_OP_READ_BY_GRP_TYPE_RSP)
 										{
 											for (auto AttributeOffset = 2; AttributeOffset < bufDataLen; AttributeOffset += buf[1])
 											{
-												BlueToothServiceCharacteristic Characteristic({ 0 });
-												if (buf[1] == 7) // length of Handle/Value Pair
+												if (buf[1] == 6) // length of Handle/Value Pair
 												{
-													struct __attribute__((__packed__)) bt_attribute_data { uint16_t starting_handle; uint8_t properties; uint16_t ending_handle; uint16_t UUID; } *attribute_data = (bt_attribute_data*)&(buf[AttributeOffset]);
+													struct bt_attribute_data_uuid16 { uint16_t starting_handle; uint16_t ending_handle; uint16_t UUID; } *attribute_data = (bt_attribute_data_uuid16*)&(buf[AttributeOffset]);
 													bt_uuid_t theUUID;
 													bt_uuid16_create(&theUUID, attribute_data->UUID);
-													Characteristic.starting_handle = attribute_data->starting_handle;
-													Characteristic.ending_handle = attribute_data->ending_handle;
-													Characteristic.properties = attribute_data->properties;
-													Characteristic.theUUID = theUUID;
+													if (ConsoleVerbosity > 1)
+														std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== Handles: 0x" << std::hex << std::setw(4) << std::setfill('0') << attribute_data->starting_handle << "..0x" << std::setw(4) << std::setfill('0') << attribute_data->ending_handle << " UUID: " << bt_UUID_2_String(&theUUID) << std::endl;
+													primary_service_declaration.starting_handle = attribute_data->ending_handle + 1;
+													BlueToothService bts = { theUUID, attribute_data->starting_handle, attribute_data->ending_handle };
+													BTServices.push_back(bts);
 												}
-												else if (buf[1] == 21) // length of Handle/Value Pair
+												else if (buf[1] == 20) // length of Handle/Value Pair
 												{
-													struct __attribute__((__packed__)) bt_attribute_data { uint16_t starting_handle; uint8_t properties; uint16_t ending_handle; uint128_t UUID; } *attribute_data = (bt_attribute_data*)&(buf[AttributeOffset]);
+													// UUID: 57485f534b434f525f494c4c45544e49 = WH_SKCOR_ILLETNI
+													struct bt_attribute_data_uuid128 { uint16_t starting_handle; uint16_t ending_handle; uint128_t UUID; } *attribute_data = (bt_attribute_data_uuid128*)&(buf[AttributeOffset]);
 													// reverse bitorder of 128 bit UUID
 													uint128_t UUID_data({ attribute_data->UUID.data[15], attribute_data->UUID.data[14], attribute_data->UUID.data[13], attribute_data->UUID.data[12], attribute_data->UUID.data[11], attribute_data->UUID.data[10], attribute_data->UUID.data[9], attribute_data->UUID.data[8], attribute_data->UUID.data[7], attribute_data->UUID.data[6], attribute_data->UUID.data[5], attribute_data->UUID.data[4], attribute_data->UUID.data[3], attribute_data->UUID.data[2], attribute_data->UUID.data[1], attribute_data->UUID.data[0] });
 													bt_uuid_t theUUID;
 													bt_uuid128_create(&theUUID, UUID_data);
-													Characteristic.starting_handle = attribute_data->starting_handle;
-													Characteristic.ending_handle = attribute_data->ending_handle;
-													Characteristic.properties = attribute_data->properties;
-													Characteristic.theUUID = theUUID;
+													if (ConsoleVerbosity > 1)
+														std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== Handles: 0x" << std::hex << std::setw(4) << std::setfill('0') << attribute_data->starting_handle << "..0x" << std::setw(4) << std::setfill('0') << attribute_data->ending_handle << " UUID: " << bt_UUID_2_String(&theUUID) << std::endl;
+													primary_service_declaration.starting_handle = attribute_data->ending_handle + 1;
+													BlueToothService bts = { theUUID, attribute_data->starting_handle, attribute_data->ending_handle };
+													BTServices.push_back(bts);
 												}
-												if (ConsoleVerbosity > 1)
-												{
-													std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== Handles: 0x" << std::hex << std::setw(4) << std::setfill('0') << Characteristic.starting_handle;
-													std::cout << "..0x" << std::setw(4) << std::setfill('0') << Characteristic.ending_handle;
-													std::cout << " Characteristic Properties: 0x" << std::setw(2) << std::setfill('0') << unsigned(Characteristic.properties);
-													std::cout << " UUID: " << bt_UUID_2_String(&Characteristic.theUUID) << std::endl;
-													std::cout << "[                   ] [" << ba2string(TheBTAddress) << "] <== Service: 0x" << std::hex << std::setw(2) << std::setfill('0') << bts->ending_handle << " Characteristic: 0x" << std::setw(4) << Characteristic.ending_handle << " UUID: " << bt_UUID_2_String(&Characteristic.theUUID) << std::endl;
-												}
-												gatt_characteristic_declaration.starting_handle = Characteristic.ending_handle;
-												bts->characteristics.push_back(Characteristic);
 											}
 										}
 									}
 								}
 							} while (buf[0] != BT_ATT_OP_ERROR_RSP);
 							if (ConsoleVerbosity > 1)
-								std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== BT_ATT_OP_READ_BY_TYPE_REQ GATT_CHARAC_UUID BT_ATT_OP_ERROR_RSP" << std::endl;
-						}
+								std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== BT_ATT_OP_READ_BY_GRP_TYPE_REQ GATT_PRIM_SVC_UUID BT_ATT_OP_ERROR_RSP" << std::endl;
 
-						if (ConsoleVerbosity > 0)
-						{
-							// List accumulated Services
-							for (auto & bts : BTServices)
+							// Next I go through my stored set of SERVICES requesting CHARACTERISTICS based on the combination of starting handle and ending handle
+							for (auto bts = BTServices.begin(); bts != BTServices.end(); bts++)
 							{
-								std::cout << "[-------------------] Service Handles: 0x" << std::hex << std::setw(4) << std::setfill('0') << bts.starting_handle;
-								std::cout << "..0x" << std::setw(4) << std::setfill('0') << bts.ending_handle;
-								std::cout << " UUID: " << std::hex << std::setw(4) << std::setfill('0') << bt_UUID_2_String(&(bts.theUUID)) << std::endl;
-								for (auto & btsc : bts.characteristics)
-								{
-									std::cout << "[                   ] Characteristic Handles: 0x" << std::hex << std::setw(4) << std::setfill('0') << btsc.starting_handle;
-									std::cout << "..0x" << std::setw(4) << std::setfill('0') << btsc.ending_handle;
-									std::cout << " UUID: " << bt_UUID_2_String(&btsc.theUUID);
-									std::cout << " Properties: 0x" << std::setw(2) << std::setfill('0') << unsigned(btsc.properties);
-									if ((btsc.properties & 0x01) == 0x01)
-										std::cout << " (Broadcast)";
-									if ((btsc.properties & 0x02) == 0x02)
-										std::cout << " (Read)";
-									if ((btsc.properties & 0x04) == 0x04)
-										std::cout << " (Write Without Response)";
-									if ((btsc.properties & 0x08) == 0x08)
-										std::cout << " (Write)";
-									if ((btsc.properties & 0x10) == 0x10)
-										std::cout << " (Notify)";
-									if ((btsc.properties & 0x20) == 0x20)
-										std::cout << " (Indicate)";
-									if ((btsc.properties & 0x40) == 0x40)
-										std::cout << " (Authenticated Signed Writes)";
-									if ((btsc.properties & 0x80) == 0x80)
-										std::cout << " (Extended Properties)";
-									std::cout << std::endl;
-								}
-							}
-						}
-
-#ifdef BT_GET_INFORMATION
-						// Loop Through Govee services, request information on the handles.
-						// I'm not storing or doing anything with this information right now, but the android app does it, so I'm repeating the sequence.
-						buf[0] = 0;
-						for (auto bts = BTServices.begin(); (bts != BTServices.end() && (buf[0] != BT_ATT_OP_ERROR_RSP)); bts++)
-						{
-							bt_uuid_t INTELLI_ROCKS_HW;
-							bt_uuid128_create(&INTELLI_ROCKS_HW, { 0x57, 0x48, 0x5f, 0x53, 0x4b, 0x43, 0x4f, 0x52, 0x5f, 0x49, 0x4c, 0x4c, 0x45, 0x54, 0x4e, 0x49 });
-							if (bts->theUUID == INTELLI_ROCKS_HW)
-								for (auto btsc = bts->characteristics.begin(); btsc != bts->characteristics.end(); btsc++)
-								{
-									struct __attribute__((__packed__)) { uint8_t opcode; uint16_t starting_handle; uint16_t ending_handle; } gatt_information = { BT_ATT_OP_FIND_INFO_REQ, btsc->ending_handle, btsc->ending_handle };
-									gatt_information.starting_handle++;
-									gatt_information.ending_handle++;
-									gatt_information.ending_handle++;
-									if (ConsoleVerbosity > 0)
-										std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] ==> Find Information Request, Handles: 0x" << std::hex << std::setw(4) << std::setfill('0') << gatt_information.starting_handle << "..0x" << std::hex << std::setw(4) << std::setfill('0') << gatt_information.ending_handle << std::endl;
-									if (-1 == send(l2cap_socket, &gatt_information, sizeof(gatt_information), 0))
+								GATT_DeclarationPacket gatt_include_declaration = { BT_ATT_OP_READ_BY_TYPE_REQ, bts->starting_handle, bts->ending_handle, GATT_INCLUDE_UUID };
+								do {
+									if (ConsoleVerbosity > 1)
+										std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] ==> Read By Type Request, GATT Include Declaration, Handles: 0x" << std::hex << std::setw(4) << std::setfill('0') << gatt_include_declaration.starting_handle << "..0x" << std::hex << std::setw(4) << std::setfill('0') << gatt_include_declaration.ending_handle << std::endl;
+									if (-1 == send(l2cap_socket, &gatt_include_declaration, sizeof(gatt_include_declaration), 0))
 										buf[0] = BT_ATT_OP_ERROR_RSP;
 									else
 									{
@@ -4004,224 +3882,719 @@ template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Ha
 											buf[0] = BT_ATT_OP_ERROR_RSP;
 										else
 										{
-											if ((buf[0] == BT_ATT_OP_FIND_INFO_RSP) && (buf[1] == 0x01)) // UUID Format: 16-bit UUIDs (0x01)
+											// TODO: Here I need to interpret the buffer, figure out what the maximum handle is, and increase the starting handle
+											buf[0] = BT_ATT_OP_ERROR_RSP; // Since I'm not interpreting this response right now, I'm assigning the buffer that moves us to the next feature.
+										}
+									}
+								} while (buf[0] != BT_ATT_OP_ERROR_RSP);
+								if (ConsoleVerbosity > 1)
+									std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== BT_ATT_OP_READ_BY_TYPE_REQ GATT_INCLUDE_UUID BT_ATT_OP_ERROR_RSP" << std::endl;
+
+								GATT_DeclarationPacket gatt_characteristic_declaration = { BT_ATT_OP_READ_BY_TYPE_REQ, bts->starting_handle, bts->ending_handle, GATT_CHARAC_UUID };
+								do {
+									if (ConsoleVerbosity > 1)
+										std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] ==> Read By Type Request, GATT Characteristic Declaration, Handles: 0x" << std::hex << std::setw(4) << std::setfill('0') << gatt_characteristic_declaration.starting_handle << "..0x" << std::hex << std::setw(4) << std::setfill('0') << gatt_characteristic_declaration.ending_handle << std::endl;
+									if (-1 == send(l2cap_socket, &gatt_characteristic_declaration, sizeof(gatt_characteristic_declaration), 0))
+										buf[0] = BT_ATT_OP_ERROR_RSP;
+									else
+									{
+										auto bufDataLen = recv(l2cap_socket, buf, sizeof(buf), 0);
+										if (-1 == bufDataLen)
+											buf[0] = BT_ATT_OP_ERROR_RSP;
+										else
+										{
+											if (buf[0] == BT_ATT_OP_READ_BY_TYPE_RSP)
 											{
-												for (auto AttributeOffset = 2; AttributeOffset < bufDataLen; AttributeOffset += 4)
+												for (auto AttributeOffset = 2; AttributeOffset < bufDataLen; AttributeOffset += buf[1])
 												{
-													// UUID: 2902 Client Characteristic Configuration
-													// UUID: 2901 Characteristic User Description
-													struct __attribute__((__packed__)) bt_attribute_data { uint16_t handle; uint16_t UUID; } *attribute_data = (bt_attribute_data*)&(buf[AttributeOffset]);
-													bt_uuid_t theUUID;
-													bt_uuid16_create(&theUUID, attribute_data->UUID);
-													if (ConsoleVerbosity > 0)
+													BlueToothServiceCharacteristic Characteristic({ 0 });
+													if (buf[1] == 7) // length of Handle/Value Pair
 													{
-														std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== Handle: 0x" << std::hex << std::setw(4) << std::setfill('0') << attribute_data->handle;
-														std::cout << " UUID: " << bt_UUID_2_String(&theUUID);
-														std::cout << std::endl;
+														struct __attribute__((__packed__)) bt_attribute_data { uint16_t starting_handle; uint8_t properties; uint16_t ending_handle; uint16_t UUID; } *attribute_data = (bt_attribute_data*)&(buf[AttributeOffset]);
+														bt_uuid_t theUUID;
+														bt_uuid16_create(&theUUID, attribute_data->UUID);
+														Characteristic.starting_handle = attribute_data->starting_handle;
+														Characteristic.ending_handle = attribute_data->ending_handle;
+														Characteristic.properties = attribute_data->properties;
+														Characteristic.theUUID = theUUID;
+													}
+													else if (buf[1] == 21) // length of Handle/Value Pair
+													{
+														struct __attribute__((__packed__)) bt_attribute_data { uint16_t starting_handle; uint8_t properties; uint16_t ending_handle; uint128_t UUID; } *attribute_data = (bt_attribute_data*)&(buf[AttributeOffset]);
+														// reverse bitorder of 128 bit UUID
+														uint128_t UUID_data({ attribute_data->UUID.data[15], attribute_data->UUID.data[14], attribute_data->UUID.data[13], attribute_data->UUID.data[12], attribute_data->UUID.data[11], attribute_data->UUID.data[10], attribute_data->UUID.data[9], attribute_data->UUID.data[8], attribute_data->UUID.data[7], attribute_data->UUID.data[6], attribute_data->UUID.data[5], attribute_data->UUID.data[4], attribute_data->UUID.data[3], attribute_data->UUID.data[2], attribute_data->UUID.data[1], attribute_data->UUID.data[0] });
+														bt_uuid_t theUUID;
+														bt_uuid128_create(&theUUID, UUID_data);
+														Characteristic.starting_handle = attribute_data->starting_handle;
+														Characteristic.ending_handle = attribute_data->ending_handle;
+														Characteristic.properties = attribute_data->properties;
+														Characteristic.theUUID = theUUID;
+													}
+													if (ConsoleVerbosity > 1)
+													{
+														std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== Handles: 0x" << std::hex << std::setw(4) << std::setfill('0') << Characteristic.starting_handle;
+														std::cout << "..0x" << std::setw(4) << std::setfill('0') << Characteristic.ending_handle;
+														std::cout << " Characteristic Properties: 0x" << std::setw(2) << std::setfill('0') << unsigned(Characteristic.properties);
+														std::cout << " UUID: " << bt_UUID_2_String(&Characteristic.theUUID) << std::endl;
+														std::cout << "[                   ] [" << ba2string(TheBTAddress) << "] <== Service: 0x" << std::hex << std::setw(2) << std::setfill('0') << bts->ending_handle << " Characteristic: 0x" << std::setw(4) << Characteristic.ending_handle << " UUID: " << bt_UUID_2_String(&Characteristic.theUUID) << std::endl;
+													}
+													gatt_characteristic_declaration.starting_handle = Characteristic.ending_handle;
+													bts->characteristics.push_back(Characteristic);
+												}
+											}
+										}
+									}
+								} while (buf[0] != BT_ATT_OP_ERROR_RSP);
+								if (ConsoleVerbosity > 1)
+									std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== BT_ATT_OP_READ_BY_TYPE_REQ GATT_CHARAC_UUID BT_ATT_OP_ERROR_RSP" << std::endl;
+							}
+
+							if (ConsoleVerbosity > 0)
+							{
+								// List accumulated Services
+								for (auto & bts : BTServices)
+								{
+									std::cout << "[-------------------] Service Handles: 0x" << std::hex << std::setw(4) << std::setfill('0') << bts.starting_handle;
+									std::cout << "..0x" << std::setw(4) << std::setfill('0') << bts.ending_handle;
+									std::cout << " UUID: " << std::hex << std::setw(4) << std::setfill('0') << bt_UUID_2_String(&(bts.theUUID)) << std::endl;
+									for (auto & btsc : bts.characteristics)
+									{
+										std::cout << "[                   ] Characteristic Handles: 0x" << std::hex << std::setw(4) << std::setfill('0') << btsc.starting_handle;
+										std::cout << "..0x" << std::setw(4) << std::setfill('0') << btsc.ending_handle;
+										std::cout << " UUID: " << bt_UUID_2_String(&btsc.theUUID);
+										std::cout << " Properties: 0x" << std::setw(2) << std::setfill('0') << unsigned(btsc.properties);
+										if ((btsc.properties & 0x01) == 0x01)
+											std::cout << " (Broadcast)";
+										if ((btsc.properties & 0x02) == 0x02)
+											std::cout << " (Read)";
+										if ((btsc.properties & 0x04) == 0x04)
+											std::cout << " (Write Without Response)";
+										if ((btsc.properties & 0x08) == 0x08)
+											std::cout << " (Write)";
+										if ((btsc.properties & 0x10) == 0x10)
+											std::cout << " (Notify)";
+										if ((btsc.properties & 0x20) == 0x20)
+											std::cout << " (Indicate)";
+										if ((btsc.properties & 0x40) == 0x40)
+											std::cout << " (Authenticated Signed Writes)";
+										if ((btsc.properties & 0x80) == 0x80)
+											std::cout << " (Extended Properties)";
+										std::cout << std::endl;
+									}
+								}
+							}
+
+#ifdef BT_GET_INFORMATION
+							// Loop Through Govee services, request information on the handles.
+							// I'm not storing or doing anything with this information right now, but the android app does it, so I'm repeating the sequence.
+							buf[0] = 0;
+							for (auto bts = BTServices.begin(); (bts != BTServices.end() && (buf[0] != BT_ATT_OP_ERROR_RSP)); bts++)
+							{
+								bt_uuid_t INTELLI_ROCKS_HW;
+								bt_uuid128_create(&INTELLI_ROCKS_HW, { 0x57, 0x48, 0x5f, 0x53, 0x4b, 0x43, 0x4f, 0x52, 0x5f, 0x49, 0x4c, 0x4c, 0x45, 0x54, 0x4e, 0x49 });
+								if (bts->theUUID == INTELLI_ROCKS_HW)
+									for (auto btsc = bts->characteristics.begin(); btsc != bts->characteristics.end(); btsc++)
+									{
+										struct __attribute__((__packed__)) { uint8_t opcode; uint16_t starting_handle; uint16_t ending_handle; } gatt_information = { BT_ATT_OP_FIND_INFO_REQ, btsc->ending_handle, btsc->ending_handle };
+										gatt_information.starting_handle++;
+										gatt_information.ending_handle++;
+										gatt_information.ending_handle++;
+										if (ConsoleVerbosity > 0)
+											std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] ==> Find Information Request, Handles: 0x" << std::hex << std::setw(4) << std::setfill('0') << gatt_information.starting_handle << "..0x" << std::hex << std::setw(4) << std::setfill('0') << gatt_information.ending_handle << std::endl;
+										if (-1 == send(l2cap_socket, &gatt_information, sizeof(gatt_information), 0))
+											buf[0] = BT_ATT_OP_ERROR_RSP;
+										else
+										{
+											auto bufDataLen = recv(l2cap_socket, buf, sizeof(buf), 0);
+											if (-1 == bufDataLen)
+												buf[0] = BT_ATT_OP_ERROR_RSP;
+											else
+											{
+												if ((buf[0] == BT_ATT_OP_FIND_INFO_RSP) && (buf[1] == 0x01)) // UUID Format: 16-bit UUIDs (0x01)
+												{
+													for (auto AttributeOffset = 2; AttributeOffset < bufDataLen; AttributeOffset += 4)
+													{
+														// UUID: 2902 Client Characteristic Configuration
+														// UUID: 2901 Characteristic User Description
+														struct __attribute__((__packed__)) bt_attribute_data { uint16_t handle; uint16_t UUID; } *attribute_data = (bt_attribute_data*)&(buf[AttributeOffset]);
+														bt_uuid_t theUUID;
+														bt_uuid16_create(&theUUID, attribute_data->UUID);
+														if (ConsoleVerbosity > 0)
+														{
+															std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== Handle: 0x" << std::hex << std::setw(4) << std::setfill('0') << attribute_data->handle;
+															std::cout << " UUID: " << bt_UUID_2_String(&theUUID);
+															std::cout << std::endl;
+														}
 													}
 												}
 											}
 										}
 									}
-								}
-						}
-#endif // BT_GET_INFORMATION
-						std::array<uint8_t, 16> SessionKey{ 0 };
-						uint16_t bt_Handle_DeviceData(0);	// 494e5445-4c4c-495f-524f-434b535f2011
-						uint16_t bt_Handle_RequestData(0);	// 494e5445-4c4c-495f-524f-434b535f2012
-						uint16_t bt_Handle_ReturnData(0);	// 494e5445-4c4c-495f-524f-434b535f2013
-						uint16_t bt_Handle_AuthWrite(0);	// 00010203-0405-0607-0809-0a0b0c0d1910
-						uint16_t bt_Handle_AuthNotify(0);	// 02f00000-0000-0000-0000-00000000fe01
-						uint16_t bt_Handle_NordicRX(0);		// 6e400002-b5a3-f393-e0a9-e50e24dcca9e
-						uint16_t bt_Handle_NordicTX(0);		// 6e400003-b5a3-f393-e0a9-e50e24dcca9e
-						bool bDeviceData_WriteWithoutResponse(false); // 494e5445-4c4c-495f-524f-434b535f2011
-						bool bRequestData_WriteWithoutResponse(false); // 494e5445-4c4c-495f-524f-434b535f2012
-						// This loops through and enables notification on each of the Govee service handles
-						buf[0] = 0;
-						for (auto bts = BTServices.begin(); (bts != BTServices.end() && (buf[0] != BT_ATT_OP_ERROR_RSP)); bts++)
-						{
-							bt_uuid_t INTELLI_ROCKS_SERVICE; bt_uuid128_create(&INTELLI_ROCKS_SERVICE, { 0x49, 0x4e, 0x54, 0x45, 0x4c, 0x4c, 0x49, 0x5f, 0x52, 0x4f, 0x43, 0x4b, 0x53, 0x5f, 0x48, 0x57 });
-							bt_uuid_t INTELLI_ROCKS_DEVICE; bt_uuid128_create(&INTELLI_ROCKS_DEVICE,   { 0x49, 0x4e, 0x54, 0x45, 0x4c, 0x4c, 0x49, 0x5f, 0x52, 0x4f, 0x43, 0x4b, 0x53, 0x5f, 0x20, 0x11 });
-							bt_uuid_t INTELLI_ROCKS_COMMAND; bt_uuid128_create(&INTELLI_ROCKS_COMMAND, { 0x49, 0x4e, 0x54, 0x45, 0x4c, 0x4c, 0x49, 0x5f, 0x52, 0x4f, 0x43, 0x4b, 0x53, 0x5f, 0x20, 0x12 });
-							bt_uuid_t INTELLI_ROCKS_DATA; bt_uuid128_create(&INTELLI_ROCKS_DATA,       { 0x49, 0x4e, 0x54, 0x45, 0x4c, 0x4c, 0x49, 0x5f, 0x52, 0x4f, 0x43, 0x4b, 0x53, 0x5f, 0x20, 0x13 });
-							//bt_uuid_t INTELLI_ROCKS_14; bt_uuid128_create(&INTELLI_ROCKS_14,         { 0x49, 0x4e, 0x54, 0x45, 0x4c, 0x4c, 0x49, 0x5f, 0x52, 0x4f, 0x43, 0x4b, 0x53, 0x5f, 0x20, 0x14 });
-							bt_uuid_t GOVEE_AUTH_SERVICE; bt_uuid128_create(&GOVEE_AUTH_SERVICE, { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x19, 0x10 });
-							bt_uuid_t GOVEE_AUTH_NOTIFY;  bt_uuid128_create(&GOVEE_AUTH_NOTIFY,  { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x2b, 0x10 });
-							bt_uuid_t GOVEE_AUTH_WRITE;   bt_uuid128_create(&GOVEE_AUTH_WRITE,   { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x2b, 0x11 });
-							bt_uuid_t GOVEE_AUTH_CONFIG;  bt_uuid128_create(&GOVEE_AUTH_CONFIG,  { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x2b, 0x12 });
-							bt_uuid_t TELINK_OTA_SERVICE; bt_uuid128_create(&TELINK_OTA_SERVICE, { 0x02, 0xf0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xfe, 0x00 });
-							bt_uuid_t TELINK_OTA_C0;      bt_uuid128_create(&TELINK_OTA_C0,      { 0x02, 0xf0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0x00 });
-							bt_uuid_t TELINK_OTA_C1;      bt_uuid128_create(&TELINK_OTA_C1,      { 0x02, 0xf0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0x01 });
-							bt_uuid_t TELINK_OTA_C2;      bt_uuid128_create(&TELINK_OTA_C2,      { 0x02, 0xf0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0x02 });
-							bt_uuid_t TELINK_OTA_C3;      bt_uuid128_create(&TELINK_OTA_C3,      { 0x02, 0xf0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0x03 });
-							bt_uuid_t NORDIC_UART_SERVICE; bt_uuid128_create(&NORDIC_UART_SERVICE, { 0x6e, 0x40, 0x00, 0x01, 0xb5, 0xa3, 0xf3, 0x93, 0xe0, 0xa9, 0xe5, 0x0e, 0x24, 0xdc, 0xca, 0x9e });
-							bt_uuid_t NORDIC_UART_RX;      bt_uuid128_create(&NORDIC_UART_RX, { 0x6e, 0x40, 0x00, 0x02, 0xb5, 0xa3, 0xf3, 0x93, 0xe0, 0xa9, 0xe5, 0x0e, 0x24, 0xdc, 0xca, 0x9e });
-							bt_uuid_t NORDIC_UART_TX;      bt_uuid128_create(&NORDIC_UART_TX, { 0x6e, 0x40, 0x00, 0x03, 0xb5, 0xa3, 0xf3, 0x93, 0xe0, 0xa9, 0xe5, 0x0e, 0x24, 0xdc, 0xca, 0x9e });
-							if (bts->theUUID == INTELLI_ROCKS_SERVICE)
-								for (auto & btsc : bts->characteristics)
-								{
-									if (btsc.theUUID == INTELLI_ROCKS_DEVICE)
-									{
-										bt_Handle_DeviceData = btsc.ending_handle;
-										bDeviceData_WriteWithoutResponse = (btsc.properties & 0x04) == 0x04; // Write Without Response
-									}
-									else if (btsc.theUUID == INTELLI_ROCKS_COMMAND)
-									{
-										bt_Handle_RequestData = btsc.ending_handle;
-										bRequestData_WriteWithoutResponse = (btsc.properties & 0x04) == 0x04; // Write Without Response
-									}
-									else if (btsc.theUUID == INTELLI_ROCKS_DATA)
-										bt_Handle_ReturnData = btsc.ending_handle;
-									if (btsc.properties & 0x10) // Notify
-										buf[0] = BlueZ_HCI_GATT_EnableNotification(TheBTAddress, btsc.ending_handle, l2cap_socket);
-								}
-							if (bts->theUUID == GOVEE_AUTH_SERVICE)
-								for (auto& btsc : bts->characteristics)
-								{
-									if (btsc.theUUID == GOVEE_AUTH_WRITE)
-										bt_Handle_AuthWrite = btsc.ending_handle;
-									else if (btsc.theUUID == GOVEE_AUTH_NOTIFY)
-										bt_Handle_AuthNotify = btsc.ending_handle;
-									if (btsc.properties & 0x10) // Notify
-										buf[0] = BlueZ_HCI_GATT_EnableNotification(TheBTAddress, btsc.ending_handle, l2cap_socket);
-								}
-							if (bts->theUUID == TELINK_OTA_SERVICE)
-								for (auto& btsc : bts->characteristics)
-									if (btsc.properties & 0x10) // Notify
-										buf[0] = BlueZ_HCI_GATT_EnableNotification(TheBTAddress, btsc.ending_handle, l2cap_socket);
-							if (bts->theUUID == NORDIC_UART_SERVICE)
-								for (auto& btsc : bts->characteristics)
-								{
-									if (btsc.theUUID == NORDIC_UART_RX)
-										bt_Handle_NordicRX = btsc.ending_handle;
-									if (btsc.theUUID == NORDIC_UART_TX)
-										bt_Handle_NordicTX = btsc.ending_handle;
-									if (btsc.properties & 0x10) // Notify
-										buf[0] = BlueZ_HCI_GATT_EnableNotification(TheBTAddress, btsc.ending_handle, l2cap_socket);
-								}
-						}
-
-						if (bt_Handle_AuthNotify != 0)
-						{
-							// The following made a read request to the AUTH_CONFIG handle, which resulted in a notification from the AUTH_NOTIFY handle with the 16 byte value of 0201000002010000000000000000000000000000
-							// it was in the Govee App and doesn't apper to be required for the authentication process, so I'm not sure what it's for, but here is the log of the interaction:
-							// [2026-05-21T11:38:19] [D0:35:33:33:44:03] ==> BT_ATT_OP_READ_REQ Handle: 0025 (AUTH_CONFIG)
-							// [2026-05-21T11:38:19] [D0:35:33:33:44:03] <== BT_ATT_OP_READ_RSP 0201000002010000000000000000000000000000
-#ifdef BT_AUTH_CONFIG_READ
-							struct __attribute__((__packed__)) { uint8_t opcode; uint16_t handle; } GATT_ReadRequestPacket = { BT_ATT_OP_READ_REQ, bt_Handle_AuthConfig };
-							if (ConsoleVerbosity > 1)
-							{
-								std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] ==> BT_ATT_OP_READ_REQ Handle: ";
-								std::cout << std::hex << std::setfill('0') << std::setw(4) << GATT_ReadRequestPacket.handle;
-								std::cout << " (AUTH_CONFIG)" << std::endl;
 							}
-							if (-1 != send(l2cap_socket, &GATT_ReadRequestPacket, sizeof(GATT_ReadRequestPacket), 0))
+#endif // BT_GET_INFORMATION
+							std::array<uint8_t, 16> SessionKey{ 0 };
+							uint16_t bt_Handle_DeviceData(0);	// 494e5445-4c4c-495f-524f-434b535f2011
+							uint16_t bt_Handle_RequestData(0);	// 494e5445-4c4c-495f-524f-434b535f2012
+							uint16_t bt_Handle_ReturnData(0);	// 494e5445-4c4c-495f-524f-434b535f2013
+							uint16_t bt_Handle_AuthWrite(0);	// 00010203-0405-0607-0809-0a0b0c0d1910
+							uint16_t bt_Handle_AuthNotify(0);	// 02f00000-0000-0000-0000-00000000fe01
+							uint16_t bt_Handle_NordicRX(0);		// 6e400002-b5a3-f393-e0a9-e50e24dcca9e
+							uint16_t bt_Handle_NordicTX(0);		// 6e400003-b5a3-f393-e0a9-e50e24dcca9e
+							bool bDeviceData_WriteWithoutResponse(false); // 494e5445-4c4c-495f-524f-434b535f2011
+							bool bRequestData_WriteWithoutResponse(false); // 494e5445-4c4c-495f-524f-434b535f2012
+							// This loops through and enables notification on each of the Govee service handles
+							buf[0] = 0;
+							for (auto bts = BTServices.begin(); (bts != BTServices.end() && (buf[0] != BT_ATT_OP_ERROR_RSP)); bts++)
 							{
-								auto bufDataLen = recv(l2cap_socket, buf, sizeof(buf), 0);
-								if (bufDataLen > 1)
-								{
-									if (buf[0] == BT_ATT_OP_READ_RSP)
+								bt_uuid_t INTELLI_ROCKS_SERVICE; bt_uuid128_create(&INTELLI_ROCKS_SERVICE, { 0x49, 0x4e, 0x54, 0x45, 0x4c, 0x4c, 0x49, 0x5f, 0x52, 0x4f, 0x43, 0x4b, 0x53, 0x5f, 0x48, 0x57 });
+								bt_uuid_t INTELLI_ROCKS_DEVICE; bt_uuid128_create(&INTELLI_ROCKS_DEVICE,   { 0x49, 0x4e, 0x54, 0x45, 0x4c, 0x4c, 0x49, 0x5f, 0x52, 0x4f, 0x43, 0x4b, 0x53, 0x5f, 0x20, 0x11 });
+								bt_uuid_t INTELLI_ROCKS_COMMAND; bt_uuid128_create(&INTELLI_ROCKS_COMMAND, { 0x49, 0x4e, 0x54, 0x45, 0x4c, 0x4c, 0x49, 0x5f, 0x52, 0x4f, 0x43, 0x4b, 0x53, 0x5f, 0x20, 0x12 });
+								bt_uuid_t INTELLI_ROCKS_DATA; bt_uuid128_create(&INTELLI_ROCKS_DATA,       { 0x49, 0x4e, 0x54, 0x45, 0x4c, 0x4c, 0x49, 0x5f, 0x52, 0x4f, 0x43, 0x4b, 0x53, 0x5f, 0x20, 0x13 });
+								//bt_uuid_t INTELLI_ROCKS_14; bt_uuid128_create(&INTELLI_ROCKS_14,         { 0x49, 0x4e, 0x54, 0x45, 0x4c, 0x4c, 0x49, 0x5f, 0x52, 0x4f, 0x43, 0x4b, 0x53, 0x5f, 0x20, 0x14 });
+								bt_uuid_t GOVEE_AUTH_SERVICE; bt_uuid128_create(&GOVEE_AUTH_SERVICE, { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x19, 0x10 });
+								bt_uuid_t GOVEE_AUTH_NOTIFY;  bt_uuid128_create(&GOVEE_AUTH_NOTIFY,  { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x2b, 0x10 });
+								bt_uuid_t GOVEE_AUTH_WRITE;   bt_uuid128_create(&GOVEE_AUTH_WRITE,   { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x2b, 0x11 });
+								bt_uuid_t GOVEE_AUTH_CONFIG;  bt_uuid128_create(&GOVEE_AUTH_CONFIG,  { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x2b, 0x12 });
+								bt_uuid_t TELINK_OTA_SERVICE; bt_uuid128_create(&TELINK_OTA_SERVICE, { 0x02, 0xf0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xfe, 0x00 });
+								bt_uuid_t TELINK_OTA_C0;      bt_uuid128_create(&TELINK_OTA_C0,      { 0x02, 0xf0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0x00 });
+								bt_uuid_t TELINK_OTA_C1;      bt_uuid128_create(&TELINK_OTA_C1,      { 0x02, 0xf0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0x01 });
+								bt_uuid_t TELINK_OTA_C2;      bt_uuid128_create(&TELINK_OTA_C2,      { 0x02, 0xf0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0x02 });
+								bt_uuid_t TELINK_OTA_C3;      bt_uuid128_create(&TELINK_OTA_C3,      { 0x02, 0xf0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0x03 });
+								bt_uuid_t NORDIC_UART_SERVICE; bt_uuid128_create(&NORDIC_UART_SERVICE, { 0x6e, 0x40, 0x00, 0x01, 0xb5, 0xa3, 0xf3, 0x93, 0xe0, 0xa9, 0xe5, 0x0e, 0x24, 0xdc, 0xca, 0x9e });
+								bt_uuid_t NORDIC_UART_RX;      bt_uuid128_create(&NORDIC_UART_RX, { 0x6e, 0x40, 0x00, 0x02, 0xb5, 0xa3, 0xf3, 0x93, 0xe0, 0xa9, 0xe5, 0x0e, 0x24, 0xdc, 0xca, 0x9e });
+								bt_uuid_t NORDIC_UART_TX;      bt_uuid128_create(&NORDIC_UART_TX, { 0x6e, 0x40, 0x00, 0x03, 0xb5, 0xa3, 0xf3, 0x93, 0xe0, 0xa9, 0xe5, 0x0e, 0x24, 0xdc, 0xca, 0x9e });
+								if (bts->theUUID == INTELLI_ROCKS_SERVICE)
+									for (auto & btsc : bts->characteristics)
 									{
-										// Success: <== BT_ATT_OP_READ_RSP 0201000002010000000000000000000000000000
-										if (ConsoleVerbosity > 1)
+										if (btsc.theUUID == INTELLI_ROCKS_DEVICE)
 										{
-											std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== BT_ATT_OP_READ_RSP ";
-											for (auto index = 1; index < bufDataLen; index++)
-												std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(buf[index]);
-											std::cout << std::endl;
+											bt_Handle_DeviceData = btsc.ending_handle;
+											bDeviceData_WriteWithoutResponse = (btsc.properties & 0x04) == 0x04; // Write Without Response
 										}
+										else if (btsc.theUUID == INTELLI_ROCKS_COMMAND)
+										{
+											bt_Handle_RequestData = btsc.ending_handle;
+											bRequestData_WriteWithoutResponse = (btsc.properties & 0x04) == 0x04; // Write Without Response
+										}
+										else if (btsc.theUUID == INTELLI_ROCKS_DATA)
+											bt_Handle_ReturnData = btsc.ending_handle;
+										if (btsc.properties & 0x10) // Notify
+											buf[0] = BlueZ_HCI_GATT_EnableNotification(TheBTAddress, btsc.ending_handle, l2cap_socket);
 									}
-									else if (buf[0] == BT_ATT_OP_HANDLE_VAL_NOT)
+								if (bts->theUUID == GOVEE_AUTH_SERVICE)
+									for (auto& btsc : bts->characteristics)
 									{
-										struct __attribute__((__packed__)) bt_handle_value { uint8_t opcode;  uint16_t handle; uint8_t value[20]; } *data = (bt_handle_value*)&(buf[0]);
-										if (ConsoleVerbosity > 1)
+										if (btsc.theUUID == GOVEE_AUTH_WRITE)
+											bt_Handle_AuthWrite = btsc.ending_handle;
+										else if (btsc.theUUID == GOVEE_AUTH_NOTIFY)
+											bt_Handle_AuthNotify = btsc.ending_handle;
+										if (btsc.properties & 0x10) // Notify
+											buf[0] = BlueZ_HCI_GATT_EnableNotification(TheBTAddress, btsc.ending_handle, l2cap_socket);
+									}
+								if (bts->theUUID == TELINK_OTA_SERVICE)
+									for (auto& btsc : bts->characteristics)
+										if (btsc.properties & 0x10) // Notify
+											buf[0] = BlueZ_HCI_GATT_EnableNotification(TheBTAddress, btsc.ending_handle, l2cap_socket);
+								if (bts->theUUID == NORDIC_UART_SERVICE)
+									for (auto& btsc : bts->characteristics)
+									{
+										if (btsc.theUUID == NORDIC_UART_RX)
+											bt_Handle_NordicRX = btsc.ending_handle;
+										if (btsc.theUUID == NORDIC_UART_TX)
+											bt_Handle_NordicTX = btsc.ending_handle;
+										if (btsc.properties & 0x10) // Notify
+											buf[0] = BlueZ_HCI_GATT_EnableNotification(TheBTAddress, btsc.ending_handle, l2cap_socket);
+									}
+							}
+
+							if (bt_Handle_AuthNotify != 0)
+							{
+								// The following made a read request to the AUTH_CONFIG handle, which resulted in a notification from the AUTH_NOTIFY handle with the 16 byte value of 0201000002010000000000000000000000000000
+								// it was in the Govee App and doesn't apper to be required for the authentication process, so I'm not sure what it's for, but here is the log of the interaction:
+								// [2026-05-21T11:38:19] [D0:35:33:33:44:03] ==> BT_ATT_OP_READ_REQ Handle: 0025 (AUTH_CONFIG)
+								// [2026-05-21T11:38:19] [D0:35:33:33:44:03] <== BT_ATT_OP_READ_RSP 0201000002010000000000000000000000000000
+#ifdef BT_AUTH_CONFIG_READ
+								struct __attribute__((__packed__)) { uint8_t opcode; uint16_t handle; } GATT_ReadRequestPacket = { BT_ATT_OP_READ_REQ, bt_Handle_AuthConfig };
+								if (ConsoleVerbosity > 1)
+								{
+									std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] ==> BT_ATT_OP_READ_REQ Handle: ";
+									std::cout << std::hex << std::setfill('0') << std::setw(4) << GATT_ReadRequestPacket.handle;
+									std::cout << " (AUTH_CONFIG)" << std::endl;
+								}
+								if (-1 != send(l2cap_socket, &GATT_ReadRequestPacket, sizeof(GATT_ReadRequestPacket), 0))
+								{
+									auto bufDataLen = recv(l2cap_socket, buf, sizeof(buf), 0);
+									if (bufDataLen > 1)
+									{
+										if (buf[0] == BT_ATT_OP_READ_RSP)
 										{
-											std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== BT_ATT_OP_HANDLE_VAL_NOT";
-											std::cout << " Handle: " << std::hex << std::setfill('0') << std::setw(4) << data->handle;
-										}
-										if (data->handle == bt_Handle_AuthNotify)
-										{
-											std::cout << " Auth Value: ";
-											for (auto& iterator : data->value)
-												std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(iterator);
-										}
-										else
-										{
+											// Success: <== BT_ATT_OP_READ_RSP 0201000002010000000000000000000000000000
 											if (ConsoleVerbosity > 1)
 											{
-												std::cout << " Value: ";
-												for (auto index = std::size_t(0); index < sizeof(data->value) / sizeof(data->value[0]); index++)
-													std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(data->value[index]);
+												std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== BT_ATT_OP_READ_RSP ";
+												for (auto index = 1; index < bufDataLen; index++)
+													std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(buf[index]);
+												std::cout << std::endl;
 											}
 										}
-										if (ConsoleVerbosity > 1)
-											std::cout << std::endl;
-									}
-									else if (buf[0] == BT_ATT_OP_ERROR_RSP)
-									{
-										struct __attribute__((__packed__)) bt_error { uint8_t opcode; uint8_t req_opcode; uint16_t handle; uint8_t errcode; } *result = (bt_error*)&(buf[0]);
-										if (ConsoleVerbosity > 1)
+										else if (buf[0] == BT_ATT_OP_HANDLE_VAL_NOT)
 										{
-											// 01 0a 0000 04
-											std::cout << "[                   ] [                 ] <== BT_ATT_OP_ERROR_RSP";
-											std::cout << " Req Opcode: " << std::hex << std::setw(2) << std::setfill('0') << unsigned(result->req_opcode);
-											std::cout << " Handle: " << std::hex << std::setw(4) << std::setfill('0') << result->handle;
-											std::cout << " Error: " << std::dec << unsigned(result->errcode);
-											std::cout << std::endl;
-											std::cout << "[                   ] [                 ] <== ";
+											struct __attribute__((__packed__)) bt_handle_value { uint8_t opcode;  uint16_t handle; uint8_t value[20]; } *data = (bt_handle_value*)&(buf[0]);
+											if (ConsoleVerbosity > 1)
+											{
+												std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== BT_ATT_OP_HANDLE_VAL_NOT";
+												std::cout << " Handle: " << std::hex << std::setfill('0') << std::setw(4) << data->handle;
+											}
+											if (data->handle == bt_Handle_AuthNotify)
+											{
+												std::cout << " Auth Value: ";
+												for (auto& iterator : data->value)
+													std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(iterator);
+											}
+											else
+											{
+												if (ConsoleVerbosity > 1)
+												{
+													std::cout << " Value: ";
+													for (auto index = std::size_t(0); index < sizeof(data->value) / sizeof(data->value[0]); index++)
+														std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(data->value[index]);
+												}
+											}
+											if (ConsoleVerbosity > 1)
+												std::cout << std::endl;
+										}
+										else if (buf[0] == BT_ATT_OP_ERROR_RSP)
+										{
+											struct __attribute__((__packed__)) bt_error { uint8_t opcode; uint8_t req_opcode; uint16_t handle; uint8_t errcode; } *result = (bt_error*)&(buf[0]);
+											if (ConsoleVerbosity > 1)
+											{
+												// 01 0a 0000 04
+												std::cout << "[                   ] [                 ] <== BT_ATT_OP_ERROR_RSP";
+												std::cout << " Req Opcode: " << std::hex << std::setw(2) << std::setfill('0') << unsigned(result->req_opcode);
+												std::cout << " Handle: " << std::hex << std::setw(4) << std::setfill('0') << result->handle;
+												std::cout << " Error: " << std::dec << unsigned(result->errcode);
+												std::cout << std::endl;
+												std::cout << "[                   ] [                 ] <== ";
+												for (auto index = 0; index < bufDataLen; index++)
+													std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(buf[index]);
+												std::cout << std::endl;
+											}
+										}
+										else if (ConsoleVerbosity > 1)
+										{
+											std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== ";
 											for (auto index = 0; index < bufDataLen; index++)
 												std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(buf[index]);
 											std::cout << std::endl;
 										}
 									}
-									else if (ConsoleVerbosity > 1)
+									else if (bufDataLen == 1)
 									{
-										std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== ";
-										for (auto index = 0; index < bufDataLen; index++)
-											std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(buf[index]);
-										std::cout << std::endl;
+										if (ConsoleVerbosity > 1)
+											std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== No Response bufDataLen == 1 (0x" << std::hex << std::setfill('0') << std::setw(2) << buf[0] << ")" << std::endl;
 									}
+									else if (ConsoleVerbosity > 1)
+										std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== No Response bufDataLen < 0" << std::endl;
 								}
-								else if (bufDataLen == 1)
-								{
-									if (ConsoleVerbosity > 1)
-										std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== No Response bufDataLen == 1 (0x" << std::hex << std::setfill('0') << std::setw(2) << buf[0] << ")" << std::endl;
-								}
-								else if (ConsoleVerbosity > 1)
-									std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== No Response bufDataLen < 0" << std::endl;
-							}
 #endif // BT_AUTH_CONFIG_READ
 
-							// According to what I understand from https://github.com/NHaag87/govee-api/blob/main/API_documentation/H5105_protocol.md
-							// I want to create a write packet that the first two bytes of the buffer are 0xe7, 0x01 and the remaining 14 bytes of the buffer are 0x00, 
-							// then encrypt the first 16 bytes of the buffer with AES-128-ECB using the hardcoded PSK, and then encrypt the last 4 bytes of the buffer with RC4 using the same PSK. 
-							// The resulting 20 byte buffer is what I write to the Govee device as TX1 on the AUTH_WRITE GATT handle to enable encryption for subsequent communication.
-							// I should then recieve data on the AUTH_NOTIFY GATT handle that I can decrypt with RC4 using the same PSK to confirm that encryption is enabled, and then
-							// I can encrypt my commands with AES-128-ECB and RC4 as described above and write them to the AUTH_WRITE GATT handle.
-							// the author refers to CCCDS. I had to look it up. 
-							// In Bluetooth Low Energy (BLE), the Client Characteristic Configuration Descriptor (CCCD) is a 2‑byte attribute that 
-							// controls whether a characteristic’s value is sent as a notification or indication to a client. Each bonded device 
-							// has its own CCCD value, and reads/writes only affect that client’s configuration
-							GATT_DataPacket TX1 = { BT_ATT_OP_WRITE_CMD, bt_Handle_AuthWrite, {0xe7, 0x01} };
-							if (ConsoleVerbosity > 1)
-							{
-								std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] ==> BT_ATT_OP_WRITE_CMD      Handle: ";
-								std::cout << std::hex << std::setfill('0') << std::setw(4) << TX1.handle << " Value: ";
-								for (auto& iterator : TX1.buf)
-									std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(iterator);
-								std::cout << " (TX1)" << std::endl;
+								// According to what I understand from https://github.com/NHaag87/govee-api/blob/main/API_documentation/H5105_protocol.md
+								// I want to create a write packet that the first two bytes of the buffer are 0xe7, 0x01 and the remaining 14 bytes of the buffer are 0x00, 
+								// then encrypt the first 16 bytes of the buffer with AES-128-ECB using the hardcoded PSK, and then encrypt the last 4 bytes of the buffer with RC4 using the same PSK. 
+								// The resulting 20 byte buffer is what I write to the Govee device as TX1 on the AUTH_WRITE GATT handle to enable encryption for subsequent communication.
+								// I should then recieve data on the AUTH_NOTIFY GATT handle that I can decrypt with RC4 using the same PSK to confirm that encryption is enabled, and then
+								// I can encrypt my commands with AES-128-ECB and RC4 as described above and write them to the AUTH_WRITE GATT handle.
+								// the author refers to CCCDS. I had to look it up. 
+								// In Bluetooth Low Energy (BLE), the Client Characteristic Configuration Descriptor (CCCD) is a 2‑byte attribute that 
+								// controls whether a characteristic’s value is sent as a notification or indication to a client. Each bonded device 
+								// has its own CCCD value, and reads/writes only affect that client’s configuration
+								GATT_DataPacket TX1 = { BT_ATT_OP_WRITE_CMD, bt_Handle_AuthWrite, {0xe7, 0x01} };
+								if (ConsoleVerbosity > 1)
+								{
+									std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] ==> BT_ATT_OP_WRITE_CMD      Handle: ";
+									std::cout << std::hex << std::setfill('0') << std::setw(4) << TX1.handle << " Value: ";
+									for (auto& iterator : TX1.buf)
+										std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(iterator);
+									std::cout << " (TX1)" << std::endl;
+								}
+								GATT_DataPacketEncrypt(PreSharedKey, TX1);
+								if (-1 != send(l2cap_socket, &TX1, sizeof(TX1), 0))
+								{
+									bool bWaitingForSessionKeyResponse = true;
+									int RetryCount(4);
+									while (bWaitingForSessionKeyResponse && RetryCount > 0)
+									{
+										auto bufDataLen = recv(l2cap_socket, buf, sizeof(buf), 0);
+										RetryCount--;
+										if (bufDataLen > 1)
+										{
+											if (buf[0] == BT_ATT_OP_WRITE_RSP)
+											{
+												if (ConsoleVerbosity > 1)
+													std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== BT_ATT_OP_WRITE_RSP" << std::endl;
+											}
+											else if (buf[0] == BT_ATT_OP_HANDLE_VAL_NOT)
+											{
+												GATT_DataPacket *data = (GATT_DataPacket*)&(buf[0]);
+												GATT_DataPacketDecrypt(PreSharedKey, *data);
+												if (ConsoleVerbosity > 1)
+												{
+													std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== BT_ATT_OP_HANDLE_VAL_NOT";
+													std::cout << " Handle: " << std::hex << std::setfill('0') << std::setw(4) << data->handle;
+													std::cout << " Value: ";
+													for (auto& iterator : data->buf)
+														std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(iterator);
+												}
+												if (data->handle == bt_Handle_AuthNotify)
+												{
+													assert(data->buf[0] == 0xE7 && data->buf[1] == 0x01);
+													for (auto index = 0; index < 16; index++)
+														SessionKey[index] = data->buf[2 + index];
+													if (ConsoleVerbosity > 1)
+													{
+														std::cout << " (RX1) (SessionKey: ";
+														for (auto& iterator : SessionKey)
+															std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(iterator);
+														std::cout << ")";
+													}
+													bWaitingForSessionKeyResponse = false;
+												}
+												if (ConsoleVerbosity > 1)
+													std::cout << std::endl;
+											}
+										}
+										else if (bufDataLen == 1)
+										{
+											if (ConsoleVerbosity > 1)
+												std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== No Response bufDataLen == 1 (0x" << std::hex << std::setfill('0') << std::setw(2) << buf[0] << ")" << std::endl;
+										}
+										else
+										{
+											if (ConsoleVerbosity > 1)
+											{
+												std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== No Response (0 bytes)" << std::endl;
+												std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== Error: " << std::strerror(errno) << std::endl;
+												std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== Retrying..." << std::endl;
+											}
+										}
+									}
+								}
+								GATT_DataPacket TX2 = { BT_ATT_OP_WRITE_CMD, bt_Handle_AuthWrite, {0xe7, 0x02} };
+								if (ConsoleVerbosity > 1)
+								{
+									std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] ==> BT_ATT_OP_WRITE_CMD      Handle: ";
+									std::cout << std::hex << std::setfill('0') << std::setw(4) << TX2.handle << " Value: ";
+									for (auto& iterator : TX2.buf)
+										std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(iterator);
+									std::cout << " (TX2)" << std::endl;
+								}
+								GATT_DataPacketEncrypt(PreSharedKey, TX2);
+								if (-1 != send(l2cap_socket, &TX2, sizeof(TX2), 0))
+								{
+									bool bWaitingForSessionKeyResponse = true;
+									int RetryCount(4);
+									while (bWaitingForSessionKeyResponse && RetryCount > 0)
+									{
+										auto bufDataLen = recv(l2cap_socket, buf, sizeof(buf), 0);
+										RetryCount--;
+										if (bufDataLen > 1)
+										{
+											if (buf[0] == BT_ATT_OP_WRITE_RSP)
+											{
+												if (ConsoleVerbosity > 1)
+													std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== BT_ATT_OP_WRITE_RSP" << std::endl;
+											}
+											else if (buf[0] == BT_ATT_OP_HANDLE_VAL_NOT)
+											{
+												GATT_DataPacket* data = (GATT_DataPacket*)&(buf[0]);
+												GATT_DataPacketDecrypt(PreSharedKey, *data);
+												if (ConsoleVerbosity > 1)
+												{
+													std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== BT_ATT_OP_HANDLE_VAL_NOT";
+													std::cout << " Handle: " << std::hex << std::setfill('0') << std::setw(4) << data->handle;
+													std::cout << " Value: ";
+													for (auto& iterator : data->buf)
+														std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(iterator);
+												}
+												if (data->handle == bt_Handle_AuthNotify)
+												{
+													bWaitingForSessionKeyResponse = false;
+													if (ConsoleVerbosity > 1)
+														std::cout << " (RX2)";
+												}
+												if (ConsoleVerbosity > 1)
+													std::cout << std::endl;
+											}
+										}
+										else if (bufDataLen == 1)
+										{
+											if (ConsoleVerbosity > 1)
+												std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== No Response bufDataLen == 1 (0x" << std::hex << std::setfill('0') << std::setw(2) << buf[0] << ")" << std::endl;
+										}
+										else
+										{
+											if (ConsoleVerbosity > 1)
+											{
+												std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== No Response (0 bytes)" << std::endl;
+												std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== Error: " << std::strerror(errno) << std::endl;
+												std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== Retrying..." << std::endl;
+											}
+										}
+									}
+								}
 							}
-							GATT_DataPacketEncrypt(PreSharedKey, TX1);
-							if (-1 != send(l2cap_socket, &TX1, sizeof(TX1), 0))
+
+							std::queue<GATT_DataPacket> WritePacketQueue;
+							if (ConnectedThermometerType == ThermometerType::RUUVI)
 							{
-								bool bWaitingForSessionKeyResponse = true;
-								int RetryCount(4);
-								while (bWaitingForSessionKeyResponse && RetryCount > 0)
+								std::queue<GATT_ReadPacket> ReadPacketQueue;
+								bt_uuid_t DEVICE_INFORMATION_SERVICE; bt_uuid16_create(&DEVICE_INFORMATION_SERVICE, 0x180A);
+								bt_uuid_t MANUFACTURER_NAME_STRING; bt_uuid16_create(&MANUFACTURER_NAME_STRING, 0x2A29);
+								bt_uuid_t MODEL_NUMBER_STRING; bt_uuid16_create(&MODEL_NUMBER_STRING, 0x2A24);
+								bt_uuid_t SERIAL_NUMBER_STRING; bt_uuid16_create(&SERIAL_NUMBER_STRING, 0x2A25);
+								bt_uuid_t FIRMWARE_REVISION_STRING; bt_uuid16_create(&FIRMWARE_REVISION_STRING, 0x2A26);
+								bt_uuid_t HARDWARE_REVISION_STRING; bt_uuid16_create(&HARDWARE_REVISION_STRING, 0x2A27);
+								for (auto bts = BTServices.begin(); (bts != BTServices.end() && (buf[0] != BT_ATT_OP_ERROR_RSP)); bts++)
+									if (bts->theUUID == DEVICE_INFORMATION_SERVICE)
+										for (auto& btsc : bts->characteristics)
+											if (btsc.theUUID == MANUFACTURER_NAME_STRING || btsc.theUUID == MODEL_NUMBER_STRING || btsc.theUUID == SERIAL_NUMBER_STRING || btsc.theUUID == FIRMWARE_REVISION_STRING || btsc.theUUID == HARDWARE_REVISION_STRING)
+												ReadPacketQueue.push({ BT_ATT_OP_READ_REQ, btsc.ending_handle });
+								while (!ReadPacketQueue.empty())
+								{
+									auto pkt = ReadPacketQueue.front();
+									if (ConsoleVerbosity > 1)
+										std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] ==> BT_ATT_OP_READ_REQ" << " Handle: " << std::hex << std::setfill('0') << std::setw(4) << pkt.handle << std::endl;
+									if (-1 == send(l2cap_socket, &pkt, sizeof(pkt), 0))
+									{
+										buf[0] = BT_ATT_OP_ERROR_RSP;
+										std::cout << "[                   ] [" << ba2string(TheBTAddress) << "] <== BT_ATT_OP_ERROR_RSP" << std::endl;
+										break;
+									}
+									else
+									{
+										ReadPacketQueue.pop();
+										auto bufDataLen = recv(l2cap_socket, buf, sizeof(buf), 0);
+										if (bufDataLen > 0)
+										{
+											if (buf[0] == BT_ATT_OP_READ_RSP)
+											{
+												if (ConsoleVerbosity > 1)
+												{
+													std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== BT_ATT_OP_READ_RSP";
+													std::cout << " Value: ";
+												}
+												if (ConsoleVerbosity > 2)
+												{
+													for (auto index = 1; index < bufDataLen; index++)
+														std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(buf[index]);
+													std::cout << " : ";
+												}
+												if (ConsoleVerbosity > 1)
+												{
+													for (auto index = 1; index < bufDataLen; index++)
+														std::cout << char(buf[index]);
+													std::cout << std::endl;
+												}
+											}
+										}
+									}
+								}
+								if (bt_Handle_NordicRX != 0)
+								{
+									GATT_DataPacket MyRequest({ static_cast<uint8_t>(BT_ATT_OP_WRITE_CMD), bt_Handle_NordicRX,{ 0x3A, 0x3A, 0x11 } });
+									time(&TimeDownloadStart);
+									time_t TimeDownloadOld(TimeDownloadStart - (3600 * 24 * 10)); // 10 days ago
+									//time_t TimeDownloadOld(TimeDownloadStart - (3600)); // 1 hour ago
+									if (TheDevice.GetLastDownload() > TimeDownloadOld)
+										TimeDownloadOld = TheDevice.GetLastDownload();
+									MyRequest.buf[3] = (uint8_t)((TimeDownloadStart >> 24U) & 0xFFU); // from re_log_write_timestamp https://github.com/ruuvi/ruuvi.endpoints.c/blob/5a0cf2428d816740b01cb4403b75575eff78b9a3/src/ruuvi_endpoints.c#L126
+									MyRequest.buf[4] = (uint8_t)((TimeDownloadStart >> 16U) & 0xFFU);
+									MyRequest.buf[5] = (uint8_t)((TimeDownloadStart >> 8U) & 0xFFU);
+									MyRequest.buf[6] = (uint8_t)(TimeDownloadStart & 0xFFU);
+									MyRequest.buf[7] = (uint8_t)((TimeDownloadOld >> 24U) & 0xFFU);
+									MyRequest.buf[8] = (uint8_t)((TimeDownloadOld >> 16U) & 0xFFU);
+									MyRequest.buf[9] = (uint8_t)((TimeDownloadOld >> 8U) & 0xFFU);
+									MyRequest.buf[10] = (uint8_t)(TimeDownloadOld & 0xFFU);
+									WritePacketQueue.push(MyRequest);
+								}
+							}
+							else
+							{
+#ifdef DEBUG
+#define TEST_COMMANDS
+#endif
+#ifdef TEST_COMMANDS
+								for (auto command = uint8_t(0); command < uint8_t(0x10); command++)
+									WritePacketQueue.push({ static_cast<uint8_t>(BT_ATT_OP_WRITE_REQ), bt_Handle_DeviceData, {0xaa, command} });
+								WritePacketQueue.push({ static_cast<uint8_t>(BT_ATT_OP_WRITE_REQ), bt_Handle_RequestData, {0x33, 0x02} });
+#else
+								WritePacketQueue.push({ static_cast<uint8_t>(bDeviceData_WriteWithoutResponse ? BT_ATT_OP_WRITE_CMD : BT_ATT_OP_WRITE_REQ), bt_Handle_DeviceData, {0xaa, 0x08} }); // Request battery level
+								WritePacketQueue.push({ static_cast<uint8_t>(bDeviceData_WriteWithoutResponse ? BT_ATT_OP_WRITE_CMD : BT_ATT_OP_WRITE_REQ), bt_Handle_DeviceData, {0xaa, 0x0c} }); // Request Request MAC address and serial
+								WritePacketQueue.push({ static_cast<uint8_t>(bDeviceData_WriteWithoutResponse ? BT_ATT_OP_WRITE_CMD : BT_ATT_OP_WRITE_REQ), bt_Handle_DeviceData, {0xaa, 0x0d} }); // Request Hardware Version
+								WritePacketQueue.push({ static_cast<uint8_t>(bDeviceData_WriteWithoutResponse ? BT_ATT_OP_WRITE_CMD : BT_ATT_OP_WRITE_REQ), bt_Handle_DeviceData, {0xaa, 0x0e} }); // Request Firmware Version
+#endif
+
+								GATT_DataPacket MyRequest({ static_cast<uint8_t>(bRequestData_WriteWithoutResponse ? BT_ATT_OP_WRITE_CMD : BT_ATT_OP_WRITE_REQ), bt_Handle_RequestData, {0x33, 0x01} });
+								time(&TimeDownloadStart);
+								TimeDownloadStart = (TimeDownloadStart / 60) * 60; // trick to align time on minute interval
+								uint16_t DataPointsToRequest = 0xffff;
+								if (((TimeDownloadStart - TheDevice.GetLastDownload()) / 60) < 0xffff)
+									DataPointsToRequest = uint16_t((TimeDownloadStart - TheDevice.GetLastDownload()) / 60);
+#ifdef DEBUG
+								DataPointsToRequest = 123; // this saves a huge amount of time
+#endif // DEBUG
+								MyRequest.buf[2] = uint8_t(DataPointsToRequest >> 8);
+								MyRequest.buf[3] = uint8_t(DataPointsToRequest);
+								MyRequest.buf[4] = uint8_t(0x00);
+								MyRequest.buf[5] = uint8_t(0x01);
+								WritePacketQueue.push(MyRequest);
+							}
+							//WritePacketQueue.push({ BT_ATT_OP_WRITE_REQ, bt_Handle_RequestData, {0x33,0x01,0x3d,0xee,0x00,0x01,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xe0} });
+							//WritePacketQueue.push({ BT_ATT_OP_WRITE_REQ, bt_Handle_RequestData, {0x33,0x01,0x70,0x81,0x00,0x01,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xc2} });
+							// The following while loop attempts to read from the non-blocking socket.
+							// As long as the read call simply times out, we sleep for 100 microseconds and try again.
+								//WritePacketQueue.push({ BT_ATT_OP_WRITE_REQ, 0x0035, {0xaa,0x0e,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xa4} });
+								//WritePacketQueue.push({ BT_ATT_OP_WRITE_REQ, 0x0035, {0xaa,0x0e,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xa4} });
+								//WritePacketQueue.push({ BT_ATT_OP_WRITE_REQ, 0x0035, {0xaa,0x0d,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xa7} });
+								//WritePacketQueue.push({ BT_ATT_OP_WRITE_REQ, 0x0035, {0x33,0x10,0x59,0x77,0xaa,0x01,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xa6} });
+							// For each of the above, I got both a write response and a handle notification from handle 0x0035
+								//WritePacketQueue.push({ BT_ATT_OP_WRITE_REQ, 0x002d, {0x33,0x02,0x00,0x81,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x31} });
+								//WritePacketQueue.push({ BT_ATT_OP_WRITE_REQ, 0x002d, {0x33,0x01,0x3d,0xee,0x00,0x01,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xe0} });
+							// For each of the above, I got both a write response and a handle notification from handle 0x002d
+							// then I get 89 notifications on handle 0x0031
+							// The first three handle 0x0031 packets have values:
+							// Value: 3dee021250020e67020e65020e65020e66020e66
+							// Value: 3de8020e68020e66020e66020e66020e65020e66
+							// Value: 3de2020e64020e6602124d02124f02124c020e5f
+							// I'm guessing that the last packet send a command 0x3301 followed by a starting address of 0x3dee and a finishing address of 0x0001
+							// I had data in my app from about 11 days ago, and if this data is stored in minute increments, 3dee = 15854, and 1584/60/24 = 11 days
+							//	WritePacketQueue.push({ BT_ATT_OP_WRITE_REQ, 0x002d, {0xaa,0x01,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xab} });
+							// After that, I got 6 more notifications, then a write response, and then 113 notifications
+							//	WritePacketQueue.push({ BT_ATT_OP_WRITE_REQ, 0x002d, {0xaa,0x01,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xab} });
+							// After that, I got 5 more notifications, then a write response, and then 92 notifications
+							// This patern kept up with notifications on handle 0x0031 until the value counted down to zero.
+							// Here's the last three Value Notifications:
+							// Value: 000e016377016377016377016377016377016377
+							// Value: 0008016377016377016377016377016377016377
+							// Value: 0002016377015f8fffffffffffffffffffffffff
+							// Then there was a notification on handle 0x002d
+							// Value: ee010a53000000000000000000000000000000b6
+							// There were 2644 Notification packets on Handle 31,
+							bool bDownloadInProgress(!WritePacketQueue.empty());
+							while (bDownloadInProgress)
+							{
+								auto pkt = WritePacketQueue.front();
+								if (!WritePacketQueue.empty())
+								{
+									auto sizetosend = sizeof(pkt);
+									if (ConnectedThermometerType == ThermometerType::RUUVI)
+										sizetosend = 3 + 3 + 8; // 3 bytes bt header + 3 bytes ruuvi header + 8 bytes payload
+									if (ConsoleVerbosity > 1)
+									{
+										std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] ==> ";
+										switch (pkt.opcode)
+										{
+										case BT_ATT_OP_READ_REQ:
+											std::cout << "BT_ATT_OP_READ_REQ";
+											break;
+										case BT_ATT_OP_WRITE_REQ:
+											std::cout << "BT_ATT_OP_WRITE_REQ";
+											break;
+										case BT_ATT_OP_WRITE_CMD:
+											std::cout << "BT_ATT_OP_WRITE_CMD";
+											break;
+										}
+										std::cout << "      Handle: " << std::hex << std::setfill('0') << std::setw(4) << pkt.handle << " Value: ";
+										for (auto index = 0; index < (sizetosend-3); index++)
+											std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(pkt.buf[index]);
+										if (pkt.handle == bt_Handle_RequestData) // INTELLI_ROCKS_COMMAND
+										{
+											if (pkt.buf[0] == 0x33 && pkt.buf[1] == 0x01)
+												std::cout << " (Data Request: " << std::dec << ((uint16_t(pkt.buf[2]) << 8) | uint16_t(pkt.buf[3])) << " points)";
+											if (pkt.buf[0] == 0xaa && pkt.buf[1] == 0x01)
+												std::cout << " (Keep Alive)";
+										}
+										else if (pkt.handle == bt_Handle_DeviceData) // INTELLI_ROCKS_DEVICE
+										{
+											if (pkt.buf[0] == 0xaa)
+											{
+												switch (pkt.buf[1])
+												{
+												case 0x01:
+												case 0x0a:
+													std::cout << " (Current Measurement Request)";
+													break;
+												case 0x03:
+													std::cout << " (Humidity Alarm Request)";
+													break;
+												case 0x04:
+													std::cout << " (Temperature Alarm Request)";
+													break;
+												case 0x06:
+													std::cout << " (Humidity Offset Request)";
+													break;
+												case 0x07:
+													std::cout << " (Temperature Offset Request)";
+													break;
+												case 0x08:
+													std::cout << " (Battery Level Request)";
+													break;
+												case 0x0c:
+													std::cout << " (MAC Address and Serial Request)";
+													break;
+												case 0x0d:
+													std::cout << " (Hardware Version Request)";
+													break;
+												case 0x0e:
+													std::cout << " (Firmware Version Request)";
+													break;
+												case 0x0f:
+													std::cout << " (MAC Address Request)";
+													break;
+												default:
+													std::cout << " (Unknown Command " << std::hex << std::setw(2) << std::setfill('0') << unsigned(pkt.buf[1]) << ") ";
+												}
+											}
+										}
+										else if (pkt.handle == bt_Handle_NordicRX) // RUUVI_COMMAND
+										{
+											std::cout << " (Nordic RX)";
+											std::cout << Nordic2Console(pkt.buf);
+											std::cout << std::endl;
+										}
+									}
+									if (ConnectedThermometerType != ThermometerType::RUUVI)
+										GATT_DataPacketEncrypt(SessionKey, pkt); // This always creates a checksum in the last byte of the data, it only encrypts the data if the SessionKey is nonzero
+									if (-1 == send(l2cap_socket, &pkt, sizetosend, 0))
+									{
+										buf[0] = BT_ATT_OP_ERROR_RSP;
+										bDownloadInProgress = false;
+									}
+									else
+										WritePacketQueue.pop();
+								}
+								if ((buf[0] != BT_ATT_OP_ERROR_RSP) && bDownloadInProgress)
 								{
 									auto bufDataLen = recv(l2cap_socket, buf, sizeof(buf), 0);
-									RetryCount--;
-									if (bufDataLen > 1)
+									if (bufDataLen > 0)
 									{
+										if (buf[0] == BT_ATT_OP_READ_RSP)
+										{
+											GATT_DataPacket* data = (GATT_DataPacket*)&(buf[0]);
+											if (ConsoleVerbosity > 1)
+											{
+												std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== BT_ATT_OP_READ_RSP";
+												std::cout << "      Handle: " << std::hex << std::setfill('0') << std::setw(4) << data->handle;
+											}
+											if (ConsoleVerbosity > 2)
+											{
+												std::cout << " Value: ";
+												for (auto& iterator : data->buf)
+													std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(iterator);
+											}
+											if (ConsoleVerbosity > 1)
+												std::cout << std::endl;
+										}
 										if (buf[0] == BT_ATT_OP_WRITE_RSP)
 										{
 											if (ConsoleVerbosity > 1)
@@ -4230,586 +4603,219 @@ template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Ha
 										else if (buf[0] == BT_ATT_OP_HANDLE_VAL_NOT)
 										{
 											GATT_DataPacket *data = (GATT_DataPacket*)&(buf[0]);
-											GATT_DataPacketDecrypt(PreSharedKey, *data);
+											GATT_DataPacketDecrypt(SessionKey, *data); // if SessionKey is zero this does nothing
 											if (ConsoleVerbosity > 1)
 											{
 												std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== BT_ATT_OP_HANDLE_VAL_NOT";
 												std::cout << " Handle: " << std::hex << std::setfill('0') << std::setw(4) << data->handle;
-												std::cout << " Value: ";
-												for (auto& iterator : data->buf)
-													std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(iterator);
-											}
-											if (data->handle == bt_Handle_AuthNotify)
-											{
-												assert(data->buf[0] == 0xE7 && data->buf[1] == 0x01);
-												for (auto index = 0; index < 16; index++)
-													SessionKey[index] = data->buf[2 + index];
-												if (ConsoleVerbosity > 1)
-												{
-													std::cout << " (RX1) (SessionKey: ";
-													for (auto& iterator : SessionKey)
-														std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(iterator);
-													std::cout << ")";
-												}
-												bWaitingForSessionKeyResponse = false;
-											}
-											if (ConsoleVerbosity > 1)
-												std::cout << std::endl;
-										}
-									}
-									else if (bufDataLen == 1)
-									{
-										if (ConsoleVerbosity > 1)
-											std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== No Response bufDataLen == 1 (0x" << std::hex << std::setfill('0') << std::setw(2) << buf[0] << ")" << std::endl;
-									}
-									else
-									{
-										if (ConsoleVerbosity > 1)
-										{
-											std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== No Response (0 bytes)" << std::endl;
-											std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== Error: " << std::strerror(errno) << std::endl;
-											std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== Retrying..." << std::endl;
-										}
-									}
-								}
-							}
-							GATT_DataPacket TX2 = { BT_ATT_OP_WRITE_CMD, bt_Handle_AuthWrite, {0xe7, 0x02} };
-							if (ConsoleVerbosity > 1)
-							{
-								std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] ==> BT_ATT_OP_WRITE_CMD      Handle: ";
-								std::cout << std::hex << std::setfill('0') << std::setw(4) << TX2.handle << " Value: ";
-								for (auto& iterator : TX2.buf)
-									std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(iterator);
-								std::cout << " (TX2)" << std::endl;
-							}
-							GATT_DataPacketEncrypt(PreSharedKey, TX2);
-							if (-1 != send(l2cap_socket, &TX2, sizeof(TX2), 0))
-							{
-								bool bWaitingForSessionKeyResponse = true;
-								int RetryCount(4);
-								while (bWaitingForSessionKeyResponse && RetryCount > 0)
-								{
-									auto bufDataLen = recv(l2cap_socket, buf, sizeof(buf), 0);
-									RetryCount--;
-									if (bufDataLen > 1)
-									{
-										if (buf[0] == BT_ATT_OP_WRITE_RSP)
-										{
-											if (ConsoleVerbosity > 1)
-												std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== BT_ATT_OP_WRITE_RSP" << std::endl;
-										}
-										else if (buf[0] == BT_ATT_OP_HANDLE_VAL_NOT)
-										{
-											GATT_DataPacket* data = (GATT_DataPacket*)&(buf[0]);
-											GATT_DataPacketDecrypt(PreSharedKey, *data);
-											if (ConsoleVerbosity > 1)
-											{
-												std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== BT_ATT_OP_HANDLE_VAL_NOT";
-												std::cout << " Handle: " << std::hex << std::setfill('0') << std::setw(4) << data->handle;
-												std::cout << " Value: ";
-												for (auto& iterator : data->buf)
-													std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(iterator);
-											}
-											if (data->handle == bt_Handle_AuthNotify)
-											{
-												bWaitingForSessionKeyResponse = false;
-												if (ConsoleVerbosity > 1)
-													std::cout << " (RX2)";
-											}
-											if (ConsoleVerbosity > 1)
-												std::cout << std::endl;
-										}
-									}
-									else if (bufDataLen == 1)
-									{
-										if (ConsoleVerbosity > 1)
-											std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== No Response bufDataLen == 1 (0x" << std::hex << std::setfill('0') << std::setw(2) << buf[0] << ")" << std::endl;
-									}
-									else
-									{
-										if (ConsoleVerbosity > 1)
-										{
-											std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== No Response (0 bytes)" << std::endl;
-											std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== Error: " << std::strerror(errno) << std::endl;
-											std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== Retrying..." << std::endl;
-										}
-									}
-								}
-							}
-						}
-
-						std::queue<GATT_DataPacket> WritePacketQueue;
-						if (ConnectedThermometerType == ThermometerType::RUUVI)
-						{
-							std::queue<GATT_ReadPacket> ReadPacketQueue;
-							bt_uuid_t DEVICE_INFORMATION_SERVICE; bt_uuid16_create(&DEVICE_INFORMATION_SERVICE, 0x180A);
-							bt_uuid_t MANUFACTURER_NAME_STRING; bt_uuid16_create(&MANUFACTURER_NAME_STRING, 0x2A29);
-							bt_uuid_t MODEL_NUMBER_STRING; bt_uuid16_create(&MODEL_NUMBER_STRING, 0x2A24);
-							bt_uuid_t SERIAL_NUMBER_STRING; bt_uuid16_create(&SERIAL_NUMBER_STRING, 0x2A25);
-							bt_uuid_t FIRMWARE_REVISION_STRING; bt_uuid16_create(&FIRMWARE_REVISION_STRING, 0x2A26);
-							bt_uuid_t HARDWARE_REVISION_STRING; bt_uuid16_create(&HARDWARE_REVISION_STRING, 0x2A27);
-							for (auto bts = BTServices.begin(); (bts != BTServices.end() && (buf[0] != BT_ATT_OP_ERROR_RSP)); bts++)
-								if (bts->theUUID == DEVICE_INFORMATION_SERVICE)
-									for (auto& btsc : bts->characteristics)
-										if (btsc.theUUID == MANUFACTURER_NAME_STRING || btsc.theUUID == MODEL_NUMBER_STRING || btsc.theUUID == SERIAL_NUMBER_STRING || btsc.theUUID == FIRMWARE_REVISION_STRING || btsc.theUUID == HARDWARE_REVISION_STRING)
-											ReadPacketQueue.push({ BT_ATT_OP_READ_REQ, btsc.ending_handle });
-							while (!ReadPacketQueue.empty())
-							{
-								auto pkt = ReadPacketQueue.front();
-								if (ConsoleVerbosity > 1)
-									std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] ==> BT_ATT_OP_READ_REQ" << " Handle: " << std::hex << std::setfill('0') << std::setw(4) << pkt.handle << std::endl;
-								if (-1 == send(l2cap_socket, &pkt, sizeof(pkt), 0))
-								{
-									buf[0] = BT_ATT_OP_ERROR_RSP;
-									std::cout << "[                   ] [" << ba2string(TheBTAddress) << "] <== BT_ATT_OP_ERROR_RSP" << std::endl;
-									break;
-								}
-								else
-								{
-									ReadPacketQueue.pop();
-									auto bufDataLen = recv(l2cap_socket, buf, sizeof(buf), 0);
-									if (bufDataLen > 0)
-									{
-										if (buf[0] == BT_ATT_OP_READ_RSP)
-										{
-											if (ConsoleVerbosity > 1)
-											{
-												std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== BT_ATT_OP_READ_RSP";
-												std::cout << " Value: ";
 											}
 											if (ConsoleVerbosity > 2)
 											{
-												for (auto index = 1; index < bufDataLen; index++)
+												std::cout << " Value: ";
+												for (auto index = 3; index < bufDataLen; index++)
 													std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(buf[index]);
-												std::cout << " : ";
 											}
-											if (ConsoleVerbosity > 1)
+											if (data->handle == bt_Handle_ReturnData)
 											{
-												for (auto index = 1; index < bufDataLen; index++)
-													std::cout << char(buf[index]);
-												std::cout << std::endl;
-											}
-										}
-									}
-								}
-							}
-							if (bt_Handle_NordicRX != 0)
-							{
-								GATT_DataPacket MyRequest({ static_cast<uint8_t>(BT_ATT_OP_WRITE_CMD), bt_Handle_NordicRX,{ 0x3A, 0x3A, 0x11 } });
-								time(&TimeDownloadStart);
-								time_t TimeDownloadOld(TimeDownloadStart - (3600 * 24 * 10)); // 10 days ago
-								//time_t TimeDownloadOld(TimeDownloadStart - (3600)); // 1 hour ago
-								if (TheDevice.GetLastDownload() > TimeDownloadOld)
-									TimeDownloadOld = TheDevice.GetLastDownload();
-								MyRequest.buf[3] = (uint8_t)((TimeDownloadStart >> 24U) & 0xFFU); // from re_log_write_timestamp https://github.com/ruuvi/ruuvi.endpoints.c/blob/5a0cf2428d816740b01cb4403b75575eff78b9a3/src/ruuvi_endpoints.c#L126
-								MyRequest.buf[4] = (uint8_t)((TimeDownloadStart >> 16U) & 0xFFU);
-								MyRequest.buf[5] = (uint8_t)((TimeDownloadStart >> 8U) & 0xFFU);
-								MyRequest.buf[6] = (uint8_t)(TimeDownloadStart & 0xFFU);
-								MyRequest.buf[7] = (uint8_t)((TimeDownloadOld >> 24U) & 0xFFU);
-								MyRequest.buf[8] = (uint8_t)((TimeDownloadOld >> 16U) & 0xFFU);
-								MyRequest.buf[9] = (uint8_t)((TimeDownloadOld >> 8U) & 0xFFU);
-								MyRequest.buf[10] = (uint8_t)(TimeDownloadOld & 0xFFU);
-								WritePacketQueue.push(MyRequest);
-							}
-						}
-						else
-						{
-#ifdef DEBUG
-#define TEST_COMMANDS
-#endif
-#ifdef TEST_COMMANDS
-							for (auto command = uint8_t(0); command < uint8_t(0x10); command++)
-								WritePacketQueue.push({ static_cast<uint8_t>(BT_ATT_OP_WRITE_REQ), bt_Handle_DeviceData, {0xaa, command} });
-							WritePacketQueue.push({ static_cast<uint8_t>(BT_ATT_OP_WRITE_REQ), bt_Handle_RequestData, {0x33, 0x02} });
-#else
-							WritePacketQueue.push({ static_cast<uint8_t>(bDeviceData_WriteWithoutResponse ? BT_ATT_OP_WRITE_CMD : BT_ATT_OP_WRITE_REQ), bt_Handle_DeviceData, {0xaa, 0x08} }); // Request battery level
-							WritePacketQueue.push({ static_cast<uint8_t>(bDeviceData_WriteWithoutResponse ? BT_ATT_OP_WRITE_CMD : BT_ATT_OP_WRITE_REQ), bt_Handle_DeviceData, {0xaa, 0x0c} }); // Request Request MAC address and serial
-							WritePacketQueue.push({ static_cast<uint8_t>(bDeviceData_WriteWithoutResponse ? BT_ATT_OP_WRITE_CMD : BT_ATT_OP_WRITE_REQ), bt_Handle_DeviceData, {0xaa, 0x0d} }); // Request Hardware Version
-							WritePacketQueue.push({ static_cast<uint8_t>(bDeviceData_WriteWithoutResponse ? BT_ATT_OP_WRITE_CMD : BT_ATT_OP_WRITE_REQ), bt_Handle_DeviceData, {0xaa, 0x0e} }); // Request Firmware Version
-#endif
-
-							GATT_DataPacket MyRequest({ static_cast<uint8_t>(bRequestData_WriteWithoutResponse ? BT_ATT_OP_WRITE_CMD : BT_ATT_OP_WRITE_REQ), bt_Handle_RequestData, {0x33, 0x01} });
-							time(&TimeDownloadStart);
-							TimeDownloadStart = (TimeDownloadStart / 60) * 60; // trick to align time on minute interval
-							uint16_t DataPointsToRequest = 0xffff;
-							if (((TimeDownloadStart - TheDevice.GetLastDownload()) / 60) < 0xffff)
-								DataPointsToRequest = uint16_t((TimeDownloadStart - TheDevice.GetLastDownload()) / 60);
-#ifdef DEBUG
-							DataPointsToRequest = 123; // this saves a huge amount of time
-#endif // DEBUG
-							MyRequest.buf[2] = uint8_t(DataPointsToRequest >> 8);
-							MyRequest.buf[3] = uint8_t(DataPointsToRequest);
-							MyRequest.buf[4] = uint8_t(0x00);
-							MyRequest.buf[5] = uint8_t(0x01);
-							WritePacketQueue.push(MyRequest);
-						}
-						//WritePacketQueue.push({ BT_ATT_OP_WRITE_REQ, bt_Handle_RequestData, {0x33,0x01,0x3d,0xee,0x00,0x01,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xe0} });
-						//WritePacketQueue.push({ BT_ATT_OP_WRITE_REQ, bt_Handle_RequestData, {0x33,0x01,0x70,0x81,0x00,0x01,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xc2} });
-						// The following while loop attempts to read from the non-blocking socket.
-						// As long as the read call simply times out, we sleep for 100 microseconds and try again.
-							//WritePacketQueue.push({ BT_ATT_OP_WRITE_REQ, 0x0035, {0xaa,0x0e,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xa4} });
-							//WritePacketQueue.push({ BT_ATT_OP_WRITE_REQ, 0x0035, {0xaa,0x0e,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xa4} });
-							//WritePacketQueue.push({ BT_ATT_OP_WRITE_REQ, 0x0035, {0xaa,0x0d,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xa7} });
-							//WritePacketQueue.push({ BT_ATT_OP_WRITE_REQ, 0x0035, {0x33,0x10,0x59,0x77,0xaa,0x01,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xa6} });
-						// For each of the above, I got both a write response and a handle notification from handle 0x0035
-							//WritePacketQueue.push({ BT_ATT_OP_WRITE_REQ, 0x002d, {0x33,0x02,0x00,0x81,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x31} });
-							//WritePacketQueue.push({ BT_ATT_OP_WRITE_REQ, 0x002d, {0x33,0x01,0x3d,0xee,0x00,0x01,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xe0} });
-						// For each of the above, I got both a write response and a handle notification from handle 0x002d
-						// then I get 89 notifications on handle 0x0031
-						// The first three handle 0x0031 packets have values:
-						// Value: 3dee021250020e67020e65020e65020e66020e66
-						// Value: 3de8020e68020e66020e66020e66020e65020e66
-						// Value: 3de2020e64020e6602124d02124f02124c020e5f
-						// I'm guessing that the last packet send a command 0x3301 followed by a starting address of 0x3dee and a finishing address of 0x0001
-						// I had data in my app from about 11 days ago, and if this data is stored in minute increments, 3dee = 15854, and 1584/60/24 = 11 days
-						//	WritePacketQueue.push({ BT_ATT_OP_WRITE_REQ, 0x002d, {0xaa,0x01,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xab} });
-						// After that, I got 6 more notifications, then a write response, and then 113 notifications
-						//	WritePacketQueue.push({ BT_ATT_OP_WRITE_REQ, 0x002d, {0xaa,0x01,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xab} });
-						// After that, I got 5 more notifications, then a write response, and then 92 notifications
-						// This patern kept up with notifications on handle 0x0031 until the value counted down to zero.
-						// Here's the last three Value Notifications:
-						// Value: 000e016377016377016377016377016377016377
-						// Value: 0008016377016377016377016377016377016377
-						// Value: 0002016377015f8fffffffffffffffffffffffff
-						// Then there was a notification on handle 0x002d
-						// Value: ee010a53000000000000000000000000000000b6
-						// There were 2644 Notification packets on Handle 31,
-						bool bDownloadInProgress(!WritePacketQueue.empty());
-						while (bDownloadInProgress)
-						{
-							auto pkt = WritePacketQueue.front();
-							if (!WritePacketQueue.empty())
-							{
-								auto sizetosend = sizeof(pkt);
-								if (ConnectedThermometerType == ThermometerType::RUUVI)
-									sizetosend = 3 + 3 + 8; // 3 bytes bt header + 3 bytes ruuvi header + 8 bytes payload
-								if (ConsoleVerbosity > 1)
-								{
-									std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] ==> ";
-									switch (pkt.opcode)
-									{
-									case BT_ATT_OP_READ_REQ:
-										std::cout << "BT_ATT_OP_READ_REQ";
-										break;
-									case BT_ATT_OP_WRITE_REQ:
-										std::cout << "BT_ATT_OP_WRITE_REQ";
-										break;
-									case BT_ATT_OP_WRITE_CMD:
-										std::cout << "BT_ATT_OP_WRITE_CMD";
-										break;
-									}
-									std::cout << "      Handle: " << std::hex << std::setfill('0') << std::setw(4) << pkt.handle << " Value: ";
-									for (auto index = 0; index < (sizetosend-3); index++)
-										std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(pkt.buf[index]);
-									if (pkt.handle == bt_Handle_RequestData) // INTELLI_ROCKS_COMMAND
-									{
-										if (pkt.buf[0] == 0x33 && pkt.buf[1] == 0x01)
-											std::cout << " (Data Request: " << std::dec << ((uint16_t(pkt.buf[2]) << 8) | uint16_t(pkt.buf[3])) << " points)";
-										if (pkt.buf[0] == 0xaa && pkt.buf[1] == 0x01)
-											std::cout << " (Keep Alive)";
-									}
-									else if (pkt.handle == bt_Handle_DeviceData) // INTELLI_ROCKS_DEVICE
-									{
-										if (pkt.buf[0] == 0xaa)
-										{
-											switch (pkt.buf[1])
-											{
-											case 0x01:
-											case 0x0a:
-												std::cout << " (Current Measurement Request)";
-												break;
-											case 0x03:
-												std::cout << " (Humidity Alarm Request)";
-												break;
-											case 0x04:
-												std::cout << " (Temperature Alarm Request)";
-												break;
-											case 0x06:
-												std::cout << " (Humidity Offset Request)";
-												break;
-											case 0x07:
-												std::cout << " (Temperature Offset Request)";
-												break;
-											case 0x08:
-												std::cout << " (Battery Level Request)";
-												break;
-											case 0x0c:
-												std::cout << " (MAC Address and Serial Request)";
-												break;
-											case 0x0d:
-												std::cout << " (Hardware Version Request)";
-												break;
-											case 0x0e:
-												std::cout << " (Firmware Version Request)";
-												break;
-											case 0x0f:
-												std::cout << " (MAC Address Request)";
-												break;
-											default:
-												std::cout << " (Unknown Command " << std::hex << std::setw(2) << std::setfill('0') << unsigned(pkt.buf[1]) << ") ";
-											}
-										}
-									}
-									else if (pkt.handle == bt_Handle_NordicRX) // RUUVI_COMMAND
-									{
-										std::cout << " (Nordic RX)";
-										std::cout << Nordic2Console(pkt.buf);
-										std::cout << std::endl;
-									}
-								}
-								if (ConnectedThermometerType != ThermometerType::RUUVI)
-									GATT_DataPacketEncrypt(SessionKey, pkt); // This always creates a checksum in the last byte of the data, it only encrypts the data if the SessionKey is nonzero
-								if (-1 == send(l2cap_socket, &pkt, sizetosend, 0))
-								{
-									buf[0] = BT_ATT_OP_ERROR_RSP;
-									bDownloadInProgress = false;
-								}
-								else
-									WritePacketQueue.pop();
-							}
-							if ((buf[0] != BT_ATT_OP_ERROR_RSP) && bDownloadInProgress)
-							{
-								auto bufDataLen = recv(l2cap_socket, buf, sizeof(buf), 0);
-								if (bufDataLen > 0)
-								{
-									if (buf[0] == BT_ATT_OP_READ_RSP)
-									{
-										GATT_DataPacket* data = (GATT_DataPacket*)&(buf[0]);
-										if (ConsoleVerbosity > 1)
-										{
-											std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== BT_ATT_OP_READ_RSP";
-											std::cout << "      Handle: " << std::hex << std::setfill('0') << std::setw(4) << data->handle;
-										}
-										if (ConsoleVerbosity > 2)
-										{
-											std::cout << " Value: ";
-											for (auto& iterator : data->buf)
-												std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(iterator);
-										}
-										if (ConsoleVerbosity > 1)
-											std::cout << std::endl;
-									}
-									if (buf[0] == BT_ATT_OP_WRITE_RSP)
-									{
-										if (ConsoleVerbosity > 1)
-											std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== BT_ATT_OP_WRITE_RSP" << std::endl;
-									}
-									else if (buf[0] == BT_ATT_OP_HANDLE_VAL_NOT)
-									{
-										GATT_DataPacket *data = (GATT_DataPacket*)&(buf[0]);
-										GATT_DataPacketDecrypt(SessionKey, *data); // if SessionKey is zero this does nothing
-										if (ConsoleVerbosity > 1)
-										{
-											std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== BT_ATT_OP_HANDLE_VAL_NOT";
-											std::cout << " Handle: " << std::hex << std::setfill('0') << std::setw(4) << data->handle;
-										}
-										if (ConsoleVerbosity > 2)
-										{
-											std::cout << " Value: ";
-											for (auto index = 3; index < bufDataLen; index++)
-												std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(buf[index]);
-										}
-										if (data->handle == bt_Handle_ReturnData)
-										{
-											offset = uint16_t(data->buf[0]) << 8 | uint16_t(data->buf[1]);
-											if (offset < 7)	// If offset is 6 or less we are in the last bit of data, and as soon as we decode it we can close the connection.
-												bDownloadInProgress = false;
-											else if ((offset % 450) < 6) // trick to send a keep-alive every 450 data points, which seems to be about how often the device needs it based on my testing. If I don't send this command at least every 450 data points, the device seems to stop sending data until I send it.
-											{
-												// Keep-Alive command
-												WritePacketQueue.push({ BT_ATT_OP_WRITE_REQ, bt_Handle_RequestData, {0xaa, 0x01} });
-											}
-											if (ConsoleVerbosity > 1)
-												std::cout << " offset: " << std::hex << std::setfill('0') << std::setw(4) << offset;
-											for (auto index = std::size_t(2); (index < (bufDataLen - sizeof(uint8_t) - sizeof(uint16_t))) && (offset > 0); index += 3)
-											{
-												int iTemp = int(data->buf[index]) << 16 | int(data->buf[index + 1]) << 8 | int(data->buf[index + 2]);
-												bool bNegative = iTemp & 0x800000;	// check sign bit
-												iTemp = iTemp & 0x7ffff;			// mask off sign bit
-												double Temperature = float(iTemp) / 10000.0;
-												double Humidity = float(iTemp % 1000) / 10.0;
-												if (bNegative)						// apply sign bit
-													Temperature = -1.0 * Temperature;
+												offset = uint16_t(data->buf[0]) << 8 | uint16_t(data->buf[1]);
+												if (offset < 7)	// If offset is 6 or less we are in the last bit of data, and as soon as we decode it we can close the connection.
+													bDownloadInProgress = false;
+												else if ((offset % 450) < 6) // trick to send a keep-alive every 450 data points, which seems to be about how often the device needs it based on my testing. If I don't send this command at least every 450 data points, the device seems to stop sending data until I send it.
+												{
+													// Keep-Alive command
+													WritePacketQueue.push({ BT_ATT_OP_WRITE_REQ, bt_Handle_RequestData, {0xaa, 0x01} });
+												}
 												if (ConsoleVerbosity > 1)
+													std::cout << " offset: " << std::hex << std::setfill('0') << std::setw(4) << offset;
+												for (auto index = std::size_t(2); (index < (bufDataLen - sizeof(uint8_t) - sizeof(uint16_t))) && (offset > 0); index += 3)
 												{
-													std::cout << " " << std::dec << Temperature;
-													std::cout << " " << std::dec << Humidity;
-												}
-												Govee_Temp localTemp(TimeDownloadStart - (60 * offset--), Temperature, Humidity, BatteryToRecord);
-												localTemp.SetModel(ConnectedThermometerType);
-												std::queue<Govee_Temp> foo;
-												auto ret = GoveeTemperatures.insert(std::pair<bdaddr_t, std::queue<Govee_Temp>>(TheBTAddress, foo));
-												ret.first->second.push(localTemp);
-												DataPointsRecieved++;
-											}
-										}
-										else if (data->handle == bt_Handle_DeviceData)
-										{ 
-											if (data->buf[0] == 0xaa) // command response
-											{
-												switch (data->buf[1])
-												{
-												case 0x01:
-												case 0x0a:
-													if (ConsoleVerbosity > 1)
-														std::cout << " (Current Measurement: " << std::dec << (float(uint16_t(data->buf[3]) << 8 | uint16_t(data->buf[2])) / 100.0) << " " << (float(uint16_t(data->buf[5]) << 8 | uint16_t(data->buf[4])) / 100.0) << ")";
-													break;
-												case 0x03:
-													if (ConsoleVerbosity > 1)
-														std::cout << " (Humidity Alarm: " << std::hex << std::setw(2) << std::setfill('0') << unsigned(data->buf[2]) << ")";
-													break;
-												case 0x04:
+													int iTemp = int(data->buf[index]) << 16 | int(data->buf[index + 1]) << 8 | int(data->buf[index + 2]);
+													bool bNegative = iTemp & 0x800000;	// check sign bit
+													iTemp = iTemp & 0x7ffff;			// mask off sign bit
+													double Temperature = float(iTemp) / 10000.0;
+													double Humidity = float(iTemp % 1000) / 10.0;
+													if (bNegative)						// apply sign bit
+														Temperature = -1.0 * Temperature;
 													if (ConsoleVerbosity > 1)
 													{
-														std::cout << " (Temperature Alarm:";
-														std::cout << " Active: " << std::boolalpha << bool(data->buf[2] & 0x01);
-														std::cout << " Low Threshold: " << std::dec << int16_t(uint16_t(data->buf[4]) << 8 | uint16_t(data->buf[3])) / 100.0;
-														std::cout << " High Threshold: " << std::dec << int16_t(uint16_t(data->buf[6]) << 8 | uint16_t(data->buf[5])) / 100.0;
-														std::cout << " Duration: " << std::dec << uint16_t(data->buf[7]) << " minutes";
-														std::cout << ")";
+														std::cout << " " << std::dec << Temperature;
+														std::cout << " " << std::dec << Humidity;
 													}
-													break;
-												case 0x06:
-													if (ConsoleVerbosity > 1)
-														std::cout << " (Humidity Offset: " << std::hex << std::setw(2) << std::setfill('0') << unsigned(data->buf[2]) << ")";
-													break;
-												case 0x07:
-													if (ConsoleVerbosity > 1)
-														std::cout << " (Temperature Offset: " << std::hex << std::setw(2) << std::setfill('0') << unsigned(data->buf[2]) << ")";
-													break;
-												case 0x08:
-													BatteryToRecord = data->buf[2];
-													if (ConsoleVerbosity > 1)
-														std::cout << " (Battery Level: " << std::dec << unsigned(BatteryToRecord) << "%)";
-													break;
-												case 0x0c:
-													TheDevice.SetMACAddress(*reinterpret_cast<bdaddr_t*>(data->buf + 2));
-													TheDevice.SetSerialNumber(uint32_t(data->buf[10]) << 24 | uint32_t(data->buf[11]) << 16 | uint32_t(data->buf[8]) << 8 | uint32_t(data->buf[9]));
-													if (ConsoleVerbosity > 1)
-													{
-														std::cout << " (MAC Address: " << ba2string(TheDevice.GetMACAddress());
-														std::cout << " Serial Number: " << std::dec << TheDevice.GetSerialNumber() << ")";
-													}
-													break;
-												case 0x0d:
-													TheDevice.SetHardwareVersion(std::string((char*)data->buf + 2));
-													if (ConsoleVerbosity > 1)
-														std::cout << " (Hardware: " << TheDevice.GetHardwareVersion() << ")";
-													break;
-												case 0x0e:
-													TheDevice.SetFirmwareVersion(std::string((char*)data->buf + 2));
-													if (ConsoleVerbosity > 1)
-														std::cout << " (Firmware: " << TheDevice.GetFirmwareVersion() << ")";
-													break;
-												case 0x0f:
-													TheDevice.SetMACAddress(*reinterpret_cast<bdaddr_t*>(data->buf + 2));
-													if (ConsoleVerbosity > 1)
-														std::cout << " (MAC Address: " << ba2string(TheDevice.GetMACAddress()) << ")";
-													break;
-												default:
-													if (ConsoleVerbosity > 1)
-													{
-														std::cout << " (Unknown Command " << std::hex << std::setw(2) << std::setfill('0') << unsigned(data->buf[1]) << ") ";
-														for (auto& iterator : data->buf)
-															std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(iterator);
-													}
-													break;
-												}
-											}
-										}
-										else if (data->handle == bt_Handle_RequestData)
-										{
-											if ((data->buf[0] == 0x33 && data->buf[1] == 0x01) && (ConsoleVerbosity > 1))
-											{
-												uint16_t DataPointsReturned = uint16_t(data->buf[2]) << 8 | uint16_t(data->buf[3]);
-												std::cout << " (Data Returned: " << std::dec << DataPointsReturned << ")";
-											}
-											else if ((data->buf[0] == 0xaa && data->buf[1] == 0x01) && (ConsoleVerbosity > 1))
-											{
-												std::cout << " (Keep Alive Response)";
-												std::cout << " Value: ";
-												for (auto& iterator : data->buf)
-													std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(iterator);
-											}
-											else if (ConsoleVerbosity > 1)
-											{
-												std::cout << " Value: ";
-												for (auto& iterator : data->buf)
-													std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(iterator);
-											}
-										}
-										else if (data->handle == bt_Handle_NordicTX)
-										{
-											if (ConsoleVerbosity > 1)
-												std::cout << " (Nordic TX)";
-											if (ConsoleVerbosity > 2)
-												std::cout << Nordic2Console(&(buf[3]));
-											if (buf[6] == 0xFF &&
-												buf[7] == 0xFF &&
-												buf[8] == 0xFF &&
-												buf[9] == 0xFF &&
-												buf[10] == 0xFF &&
-												buf[11] == 0xFF &&
-												buf[12] == 0xFF &&
-												buf[13] == 0xFF)
-											{
-												bDownloadInProgress = false;
-												//bRun = false; //HACK: I want to stop running after a successful ruuvi download, so I will set bRun to true to exit the loop
-											}
-											else
-											{
-												Ruuvi_Temp localTemp(&(buf[3]), TheBTAddress);
-												if (localTemp.IsValid())
-												{
-													std::queue<Ruuvi_Temp> foo;
-													auto ret = RuuviTemperatures.insert(std::pair<bdaddr_t, std::queue<Ruuvi_Temp>>(TheBTAddress, foo));
+													Govee_Temp localTemp(TimeDownloadStart - (60 * offset--), Temperature, Humidity, BatteryToRecord);
+													localTemp.SetModel(ConnectedThermometerType);
+													std::queue<Govee_Temp> foo;
+													auto ret = GoveeTemperatures.insert(std::pair<bdaddr_t, std::queue<Govee_Temp>>(TheBTAddress, foo));
 													ret.first->second.push(localTemp);
 													DataPointsRecieved++;
 												}
 											}
+											else if (data->handle == bt_Handle_DeviceData)
+											{ 
+												if (data->buf[0] == 0xaa) // command response
+												{
+													switch (data->buf[1])
+													{
+													case 0x01:
+													case 0x0a:
+														if (ConsoleVerbosity > 1)
+															std::cout << " (Current Measurement: " << std::dec << (float(uint16_t(data->buf[3]) << 8 | uint16_t(data->buf[2])) / 100.0) << " " << (float(uint16_t(data->buf[5]) << 8 | uint16_t(data->buf[4])) / 100.0) << ")";
+														break;
+													case 0x03:
+														if (ConsoleVerbosity > 1)
+															std::cout << " (Humidity Alarm: " << std::hex << std::setw(2) << std::setfill('0') << unsigned(data->buf[2]) << ")";
+														break;
+													case 0x04:
+														if (ConsoleVerbosity > 1)
+														{
+															std::cout << " (Temperature Alarm:";
+															std::cout << " Active: " << std::boolalpha << bool(data->buf[2] & 0x01);
+															std::cout << " Low Threshold: " << std::dec << int16_t(uint16_t(data->buf[4]) << 8 | uint16_t(data->buf[3])) / 100.0;
+															std::cout << " High Threshold: " << std::dec << int16_t(uint16_t(data->buf[6]) << 8 | uint16_t(data->buf[5])) / 100.0;
+															std::cout << " Duration: " << std::dec << uint16_t(data->buf[7]) << " minutes";
+															std::cout << ")";
+														}
+														break;
+													case 0x06:
+														if (ConsoleVerbosity > 1)
+															std::cout << " (Humidity Offset: " << std::hex << std::setw(2) << std::setfill('0') << unsigned(data->buf[2]) << ")";
+														break;
+													case 0x07:
+														if (ConsoleVerbosity > 1)
+															std::cout << " (Temperature Offset: " << std::hex << std::setw(2) << std::setfill('0') << unsigned(data->buf[2]) << ")";
+														break;
+													case 0x08:
+														BatteryToRecord = data->buf[2];
+														if (ConsoleVerbosity > 1)
+															std::cout << " (Battery Level: " << std::dec << unsigned(BatteryToRecord) << "%)";
+														break;
+													case 0x0c:
+														TheDevice.SetMACAddress(*reinterpret_cast<bdaddr_t*>(data->buf + 2));
+														TheDevice.SetSerialNumber(uint32_t(data->buf[10]) << 24 | uint32_t(data->buf[11]) << 16 | uint32_t(data->buf[8]) << 8 | uint32_t(data->buf[9]));
+														if (ConsoleVerbosity > 1)
+														{
+															std::cout << " (MAC Address: " << ba2string(TheDevice.GetMACAddress());
+															std::cout << " Serial Number: " << std::dec << TheDevice.GetSerialNumber() << ")";
+														}
+														break;
+													case 0x0d:
+														TheDevice.SetHardwareVersion(std::string((char*)data->buf + 2));
+														if (ConsoleVerbosity > 1)
+															std::cout << " (Hardware: " << TheDevice.GetHardwareVersion() << ")";
+														break;
+													case 0x0e:
+														TheDevice.SetFirmwareVersion(std::string((char*)data->buf + 2));
+														if (ConsoleVerbosity > 1)
+															std::cout << " (Firmware: " << TheDevice.GetFirmwareVersion() << ")";
+														break;
+													case 0x0f:
+														TheDevice.SetMACAddress(*reinterpret_cast<bdaddr_t*>(data->buf + 2));
+														if (ConsoleVerbosity > 1)
+															std::cout << " (MAC Address: " << ba2string(TheDevice.GetMACAddress()) << ")";
+														break;
+													default:
+														if (ConsoleVerbosity > 1)
+														{
+															std::cout << " (Unknown Command " << std::hex << std::setw(2) << std::setfill('0') << unsigned(data->buf[1]) << ") ";
+															for (auto& iterator : data->buf)
+																std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(iterator);
+														}
+														break;
+													}
+												}
+											}
+											else if (data->handle == bt_Handle_RequestData)
+											{
+												if ((data->buf[0] == 0x33 && data->buf[1] == 0x01) && (ConsoleVerbosity > 1))
+												{
+													uint16_t DataPointsReturned = uint16_t(data->buf[2]) << 8 | uint16_t(data->buf[3]);
+													std::cout << " (Data Returned: " << std::dec << DataPointsReturned << ")";
+												}
+												else if ((data->buf[0] == 0xaa && data->buf[1] == 0x01) && (ConsoleVerbosity > 1))
+												{
+													std::cout << " (Keep Alive Response)";
+													std::cout << " Value: ";
+													for (auto& iterator : data->buf)
+														std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(iterator);
+												}
+												else if (ConsoleVerbosity > 1)
+												{
+													std::cout << " Value: ";
+													for (auto& iterator : data->buf)
+														std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(iterator);
+												}
+											}
+											else if (data->handle == bt_Handle_NordicTX)
+											{
+												if (ConsoleVerbosity > 1)
+													std::cout << " (Nordic TX)";
+												if (ConsoleVerbosity > 2)
+													std::cout << Nordic2Console(&(buf[3]));
+												if (buf[6] == 0xFF &&
+													buf[7] == 0xFF &&
+													buf[8] == 0xFF &&
+													buf[9] == 0xFF &&
+													buf[10] == 0xFF &&
+													buf[11] == 0xFF &&
+													buf[12] == 0xFF &&
+													buf[13] == 0xFF)
+												{
+													bDownloadInProgress = false;
+													//bRun = false; //HACK: I want to stop running after a successful ruuvi download, so I will set bRun to true to exit the loop
+												}
+												else
+												{
+													Ruuvi_Temp localTemp(&(buf[3]), TheBTAddress);
+													if (localTemp.IsValid())
+													{
+														std::queue<Ruuvi_Temp> foo;
+														auto ret = RuuviTemperatures.insert(std::pair<bdaddr_t, std::queue<Ruuvi_Temp>>(TheBTAddress, foo));
+														ret.first->second.push(localTemp);
+														DataPointsRecieved++;
+													}
+												}
+											}
+											if (ConsoleVerbosity > 1)
+												std::cout << std::endl;
 										}
-										if (ConsoleVerbosity > 1)
-											std::cout << std::endl;
 									}
-								}
-								else
-								{
-									if (ConsoleVerbosity > 1)
+									else
 									{
-										std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "]";
-										std::cout << " bufDataLen(" << std::dec << bufDataLen << ")";
-										if (bufDataLen == 1)
-											std::cout << " No Response (0x" << std::hex << std::setfill('0') << std::setw(2) << unsigned(buf[0]) << ")";
-										else
-											std::cout << " No Response";
-										std::cout << " Reading from device." << std::endl;
+										if (ConsoleVerbosity > 1)
+										{
+											std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "]";
+											std::cout << " bufDataLen(" << std::dec << bufDataLen << ")";
+											if (bufDataLen == 1)
+												std::cout << " No Response (0x" << std::hex << std::setfill('0') << std::setw(2) << unsigned(buf[0]) << ")";
+											else
+												std::cout << " No Response";
+											std::cout << " Reading from device." << std::endl;
+										}
+										bDownloadInProgress = false;
 									}
-									bDownloadInProgress = false;
 								}
 							}
+							if (ConsoleVerbosity > 0)
+								std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] Closing l2cap_socket" << std::endl;
+							close(l2cap_socket);
 						}
-						if (ConsoleVerbosity > 0)
-							std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] Closing l2cap_socket" << std::endl;
-						close(l2cap_socket);
 					}
 				}
 			}
+			if (handle != 0)
+			{
+				hci_disconnect(BlueToothDevice_Handle, handle, HCI_OE_USER_ENDED_CONNECTION, 2000);
+				if (ConsoleVerbosity > 0)
+					std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] hci_disconnect" << std::endl;
+			}
+			if (setsockopt(BlueToothDevice_Handle, SOL_HCI, HCI_FILTER, &original_filter, sizeof(original_filter)) < 0)
+				std::cerr << "[                   ] Error: Could not set socket options: " << strerror(errno) << std::endl;
 		}
-		if (handle != 0)
-		{
-			hci_disconnect(BlueToothDevice_Handle, handle, HCI_OE_USER_ENDED_CONNECTION, 2000);
-			if (ConsoleVerbosity > 0)
-				std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] hci_disconnect" << std::endl;
-		}
-		if (setsockopt(BlueToothDevice_Handle, SOL_HCI, HCI_FILTER, &original_filter, sizeof(original_filter)) < 0)
-			std::cerr << "[                   ] Error: Could not set socket options: " << strerror(errno) << std::endl;
+
+		btRVal = hci_le_set_scan_enable(BlueToothDevice_Handle, 0x01, 0x00, bt_TimeOut);
+		if (btRVal < 0)
+			// If the standard scan enable commands fails, try the extended command.
+			btRVal = hci_le_set_ext_scan_enable(BlueToothDevice_Handle, 0x01, 0x00, bt_TimeOut);
 	}
-
-	btRVal = hci_le_set_scan_enable(BlueToothDevice_Handle, 0x01, 0x00, bt_TimeOut);
-	if (btRVal < 0)
-		// If the standard scan enable commands fails, try the extended command.
-		btRVal = hci_le_set_ext_scan_enable(BlueToothDevice_Handle, 0x01, 0x00, bt_TimeOut);
-
 
 	if (DataPointsRecieved == 0)
 		TimeDownloadStart = 0;
