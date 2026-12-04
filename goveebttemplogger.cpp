@@ -3374,12 +3374,12 @@ int bt_LEScan(int BlueToothDevice_Handle, const bool enable, const std::set<bdad
 	static std::vector<std::pair<uint16_t, uint16_t>> ScanParameterList;	// Pair corresponding to ScanInterval and ScanWindow
 	if (ScanParameterList.empty())
 	{
+		ScanParameterList.push_back(std::make_pair(64, 48));	// ScanInterval = 64 (40 msec) ScanWindow = 48 (30 msec) (how long to scan) (Apple Reccommended)
 		ScanParameterList.push_back(std::make_pair(96, 48));	// ScanInterval = 96 (60 msec) ScanWindow = 48 (30 msec) (how long to scan)
 		ScanParameterList.push_back(std::make_pair(18, 18));	// ScanInterval = Scanwindow = 18 (11.25 msec) (how long to scan)
 		//ScanParameterList.push_back(std::make_pair(8000, 800)); // ScanInterval = 8000 (5000 msec) ScanWindow = 800 (500 msec) (how long to scan)
 		//ScanParameterList.push_back(std::make_pair(8000, 8000));// ScanInterval = 8000 (5000 msec) ScanWindow = 8000 (5000 msec) (how long to scan)
 		//ScanParameterList.push_back(std::make_pair(8000, 3200));// ScanInterval = 8000 (5000 msec) ScanWindow = 3200 (2000 msec) (how long to scan)
-		ScanParameterList.push_back(std::make_pair(64, 48));	// ScanInterval = 64 (40 msec) ScanWindow = 48 (30 msec) (how long to scan)
 	}
 	const uint8_t bt_ScanFilterDuplicates(0x00);	// Set this once, to make sure I'm consistent through the file.
 	// https://development.libelium.com/ble-networking-guide/scanning-ble-devices
@@ -3750,7 +3750,8 @@ template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Ha
 		{
 			// Bluetooth HCI Command - LE Create Connection (BD_ADDR: e3:5e:cc:21:5c:0f (e3:5e:cc:21:5c:0f))
 			uint16_t handle = 0;
-			bool bRandomAddress = (TheBTAddress.b[5] >> 4 == 0xC || TheBTAddress.b[5] >> 4 == 0xD); // If the two most significant bits of the address are set to 1, it is defined as a Random Static Address
+			//bool bRandomAddress = (TheBTAddress.b[5] >> 4 == 0xC || TheBTAddress.b[5] >> 4 == 0xD); // If the two most significant bits of the address are set to 1, it is defined as a Random Static Address
+			bool bRandomAddress = TheDevice.GetBDAddrType() == LE_RANDOM_ADDRESS;
 			auto CreateConnectionResult = hci_le_create_conn(
 				BlueToothDevice_Handle,
 				96, // interval, Scan Interval: 96 (60 msec)
@@ -3767,8 +3768,8 @@ template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Ha
 				0, // min_ce_length, Min CE Length: 0 (0 msec)
 				0, // max_ce_length, Max CE Length: 0 (0 msec)
 				&handle,
-				15000);	// A 15 second timeout gives me a better chance of success
-			if (ConsoleVerbosity > 0)
+				10000);	// A 10 second timeout gives me a chance of success
+			if (ConsoleVerbosity > 1)
 			{
 				std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] hci_le_create_conn Return(" << std::dec << CreateConnectionResult << ") handle (" << std::hex << std::setw(4) << std::setfill('0') << handle << ")";
 				if (CreateConnectionResult != 0)
@@ -3785,7 +3786,7 @@ template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Ha
 				hci_filter_set_event(EVT_DISCONN_COMPLETE, &new_filter);
 				if (setsockopt(BlueToothDevice_Handle, SOL_HCI, HCI_FILTER, &new_filter, sizeof(new_filter)) < 0)
 				{
-					if (ConsoleVerbosity > 0)
+					if (ConsoleVerbosity > 1)
 						std::cerr << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] Failed to set HCI filter: " << strerror(errno) << " (" << errno << ")" << std::endl;
 				}
 			}
@@ -3839,7 +3840,7 @@ template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Ha
 				int l2cap_socket = socket(AF_BLUETOOTH, SOCK_SEQPACKET, BTPROTO_L2CAP);
 				if (l2cap_socket < 0)
 				{
-					if (ConsoleVerbosity > 0)
+					if (ConsoleVerbosity > 1)
 						std::cout << "[" << getTimeISO8601(true) << "] " << ConsoleRed << "[" << ba2string(TheBTAddress) << "] Failed to create L2CAP socket: " << strerror(errno) << " (" << errno << ")" << ConsoleReset << std::endl;
 				}
 				else
@@ -3852,7 +3853,7 @@ template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Ha
 					srcaddr.l2_bdaddr_type = BDADDR_LE_RANDOM;
 					if (bind(l2cap_socket, (struct sockaddr*)&srcaddr, sizeof(srcaddr)) < 0)
 					{
-						if (ConsoleVerbosity > 0)
+						if (ConsoleVerbosity > 1)
 							std::cout << "[" << getTimeISO8601(true) << "] " << ConsoleRed << "[" << ba2string(TheBTAddress) << "] Failed to bind L2CAP socket: " << strerror(errno) << " (" << errno << ")" << ConsoleReset << std::endl;
 						close(l2cap_socket);
 					}
@@ -3863,18 +3864,17 @@ template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Ha
 						memset(&dstaddr, 0, sizeof(dstaddr));
 						dstaddr.l2_family = AF_BLUETOOTH;
 						dstaddr.l2_cid = htobs(ATT_CID);
-						//dstaddr.l2_bdaddr_type = TheDevice.GetBDAddrType();
 						dstaddr.l2_bdaddr_type = bRandomAddress ? BDADDR_LE_RANDOM : BDADDR_LE_PUBLIC;
 						bacpy(&dstaddr.l2_bdaddr, &TheBTAddress);
 						if (connect(l2cap_socket, (struct sockaddr*)&dstaddr, sizeof(dstaddr)) < 0)
 						{
-							if (ConsoleVerbosity > 0)
-								std::cout << "[" << getTimeISO8601(true) << "] " << ConsoleRed << "[" << ba2string(TheBTAddress) << "] Failed to connect L2CAP: " << strerror(errno) << " (" << errno << ")" << (dstaddr.l2_bdaddr_type==BDADDR_LE_PUBLIC ? " BDADDR_LE_PUBLIC" : " BDADDR_LE_RANDOM") << ConsoleReset << std::endl;
+							if (ConsoleVerbosity > 1)
+								std::cout << "[" << getTimeISO8601(true) << "] " << ConsoleRed << "[" << ba2string(TheBTAddress) << "] Failed to connect L2CAP: " << strerror(errno) << " (" << errno << ")" << ConsoleReset << std::endl;
 							close(l2cap_socket);
 						}
 						else
 						{
-							if (ConsoleVerbosity > 0)
+							if (ConsoleVerbosity > 1)
 								std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] Connected L2CAP LE connection on ATT channel: " << ATT_CID << (dstaddr.l2_bdaddr_type==BDADDR_LE_PUBLIC ? " BDADDR_LE_PUBLIC" : " BDADDR_LE_RANDOM") << std::endl;
 
 							unsigned char buf[HCI_MAX_EVENT_SIZE] = { 0 };
@@ -4870,7 +4870,7 @@ template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Ha
 			if (CreateConnectionResult != 0)
 			{
 				hci_le_create_conn_cancel(BlueToothDevice_Handle, &TheBTAddress, bt_TimeOut);
-				if (ConsoleVerbosity > 0)
+				if (ConsoleVerbosity > 1)
 					std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] hci_le_create_conn_cancel" << std::endl;
 			}
 			if (handle != 0)
@@ -5127,7 +5127,7 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 													std::cout << std::endl;
 													std::cout << "[                   ] ^^ ^^ ^^ ^^ ^^ ^^ ^^ ^^                ^^--> le_advertising_info.length (bytes following)" << std::endl;
 													std::cout << "[                   ] |  |  |  |  |  |  |  ^---------------------> le_advertising_info.bdaddr [" << addr << "]" << std::endl;
-													std::cout << "[                   ] |  |  |  |  |  |  ^------------------------> le_advertising_info.bdaddr_type = " << (info->bdaddr_type==0?"LE_PUBLIC_ADDRESS":"LE_RANDOM_ADDRESS") << std::endl;
+													std::cout << "[                   ] |  |  |  |  |  |  ^------------------------> le_advertising_info.bdaddr_type = " << (info->bdaddr_type==LE_PUBLIC_ADDRESS?"LE_PUBLIC_ADDRESS":"LE_RANDOM_ADDRESS") << std::endl;
 													std::cout << "[                   ] |  |  |  |  |  ^---------------------------> ??" << std::endl;
 													std::cout << "[                   ] |  |  |  |  ^------------------------------> le_advertising_info.evt_type" << std::endl;
 													std::cout << "[                   ] |  |  |  ^---------------------------------> evt_le_meta_event.subevent = EVT_LE_ADVERTISING_REPORT = 02" << std::endl;
