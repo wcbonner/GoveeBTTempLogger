@@ -3866,13 +3866,13 @@ template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Ha
 						if (connect(l2cap_socket, (struct sockaddr*)&dstaddr, sizeof(dstaddr)) < 0)
 						{
 							if (ConsoleVerbosity > 0)
-								std::cout << "[" << getTimeISO8601(true) << "] " << ConsoleRed << "[" << ba2string(TheBTAddress) << "] Failed to connect: " << strerror(errno) << " (" << errno << ")" << (TheDevice.GetBDAddrType() ? " BDADDR_LE_PUBLIC" : " BDADDR_LE_RANDOM") << ConsoleReset << std::endl;
+								std::cout << "[" << getTimeISO8601(true) << "] " << ConsoleRed << "[" << ba2string(TheBTAddress) << "] Failed to connect L2CAP: " << strerror(errno) << " (" << errno << ")" << (dstaddr.l2_bdaddr_type==BDADDR_LE_PUBLIC ? " BDADDR_LE_PUBLIC" : " BDADDR_LE_RANDOM") << ConsoleReset << std::endl;
 							close(l2cap_socket);
 						}
 						else
 						{
 							if (ConsoleVerbosity > 0)
-								std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] Connected L2CAP LE connection on ATT channel: " << ATT_CID << (TheDevice.GetBDAddrType() ? " BDADDR_LE_PUBLIC" : " BDADDR_LE_RANDOM") << std::endl;
+								std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] Connected L2CAP LE connection on ATT channel: " << ATT_CID << (dstaddr.l2_bdaddr_type==BDADDR_LE_PUBLIC ? " BDADDR_LE_PUBLIC" : " BDADDR_LE_RANDOM") << std::endl;
 
 							unsigned char buf[HCI_MAX_EVENT_SIZE] = { 0 };
 							std::vector<BlueToothService> BTServices;
