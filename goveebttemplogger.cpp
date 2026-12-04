@@ -218,6 +218,33 @@ int hci_le_set_random_address(int dd, int to)
 	return 0;
 }
 #endif // BT_HCI_CMD_LE_SET_RANDOM_ADDRESS
+int hci_le_create_conn_cancel(int dd, const bdaddr_t* bdaddr, int to)
+{
+	//struct bt_hci_cp_le_create_conn_cancel {
+	//	bdaddr_t bdaddr;
+	//} __attribute__((packed)) cp;
+	//memset(&cp, 0, sizeof(cp));
+	//bacpy(&cp.bdaddr, bdaddr);
+	//uint8_t status = 0;
+	//struct hci_request rq;
+	//memset(&rq, 0, sizeof(rq));
+	//rq.ogf = OGF_LE_CTL;
+	//rq.ocf = OCF_LE_CREATE_CONN_CANCEL;
+	//rq.cparam = &cp;
+	//rq.clen = sizeof(cp);
+	//rq.rparam = &status;
+	//rq.rlen = 1;
+	//if (hci_send_req(dd, &rq, to) < 0)
+	//	return -1;
+	//if (status) {
+	//	errno = EIO;
+	//	return -1;
+	//}
+
+	//uint16_t HCI_OCF_LE_CREATE_CONN_CANCEL = 0x3D; // HCI_LE_Create_Connection_Cancel OCF
+	//uint16_t HCI_OGF_LE = 0x08; // Opcode Group Field for LE commands
+	return hci_send_cmd(dd, OGF_LE_CTL, OCF_LE_CREATE_CONN_CANCEL, 0, NULL);;
+}
 #endif // _BLUEZ_HCI_
 /////////////////////////////////////////////////////////////////////////////
 int ConsoleVerbosity(1);
@@ -910,7 +937,8 @@ public:
 		MACAddress({ 0 }),
 		Name(""), 
 		SerialNumber(0),
-		LastDownload(0)
+		LastDownload(0),
+		bdaddr_type(LE_PUBLIC_ADDRESS)
 	{};
 	//Govee_Device(const std::string& data);
 	std::string WriteConsole(void) const;
@@ -936,6 +964,8 @@ public:
 	std::array<uint8_t, 16> GetSessionKey(void) const { return(SessionKey); }
 	std::array<uint8_t, 16> SetSessionKey(const std::array<uint8_t, 16>& value) { auto oldValue = SessionKey; SessionKey = value; return(oldValue); }
 	std::map<std::string, std::string> bluez_Characteristics;
+	uint8_t GetBDAddrType(void) const { return(bdaddr_type); }
+	uint8_t SetBDAddrType(uint8_t value) { auto oldValue = bdaddr_type; bdaddr_type = value; return(oldValue); }
 protected:
 	std::string Name;
 	ConnectionState State;
@@ -945,6 +975,7 @@ protected:
 	bdaddr_t MACAddress;
 	unsigned short SerialNumber;
 	time_t LastDownload;
+	uint8_t bdaddr_type;
 };
 Govee_Device::ConnectionState Govee_Device::NextState(void)
 {
@@ -1455,7 +1486,8 @@ public:
 		State(ConnectionState::Disconnected),
 		MACAddress({ 0 }),
 		SerialNumber(0),
-		LastDownload(0)
+		LastDownload(0),
+		bdaddr_type(LE_PUBLIC_ADDRESS)
 	{};
 	ConnectionState GetState(void) const { return(State); }
 	ConnectionState NextState(void);
@@ -1474,6 +1506,8 @@ public:
 	const Ruuvi_Temp GetLastReading(void) const { return(*this); }
 	Ruuvi_Device& SetLastReading(const Ruuvi_Temp& b) { Ruuvi_Temp::operator=(b); return *this; }
 	std::map<std::string, std::string> bluez_Characteristics;
+	uint8_t GetBDAddrType(void) const { return(bdaddr_type); }
+	uint8_t SetBDAddrType(uint8_t value) { auto oldValue = bdaddr_type; bdaddr_type = value; return(oldValue); }
 private:
 	ConnectionState State;
 	std::string FirmwareVersion;
@@ -1481,6 +1515,7 @@ private:
 	bdaddr_t MACAddress;
 	unsigned short SerialNumber;
 	time_t LastDownload;
+	uint8_t bdaddr_type;
 };
 Ruuvi_Device::ConnectionState Ruuvi_Device::NextState(void)
 {
@@ -1604,17 +1639,17 @@ volatile bool bRun = true; // This is declared volatile so that the compiler won
 void SignalHandlerSIGINT(int signal)
 {
 	bRun = false;
-	std::cerr << "***************** SIGINT: Caught Ctrl-C, finishing loop and quitting. *****************" << std::endl;
+	std::cerr << ConsoleYellow << "***************** SIGINT: Caught Ctrl-C, finishing loop and quitting. *****************" << ConsoleReset << std::endl;
 }
 void SignalHandlerSIGHUP(int signal)
 {
 	bRun = false;
-	std::cerr << "***************** SIGHUP: Caught HangUp, finishing loop and quitting. *****************" << std::endl;
+	std::cerr << ConsoleYellow << "***************** SIGHUP: Caught HangUp, finishing loop and quitting. *****************" << ConsoleReset << std::endl;
 }
 void SignalHandlerSIGALRM(int signal)
 {
 	if (ConsoleVerbosity > 0)
-		std::cout << "[" << getTimeISO8601(true) << "] ***************** SIGALRM: Caught Alarm. *****************" << std::endl;
+		std::cout << ConsoleYellow << "[" << getTimeISO8601(true) << "] ***************** SIGALRM: Caught Alarm. *****************" << ConsoleReset << std::endl;
 }
 /////////////////////////////////////////////////////////////////////////////
 bool ValidateDirectory(const std::filesystem::path& DirectoryName, const bool bWriteable = true)
@@ -3715,13 +3750,12 @@ template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Ha
 		{
 			// Bluetooth HCI Command - LE Create Connection (BD_ADDR: e3:5e:cc:21:5c:0f (e3:5e:cc:21:5c:0f))
 			uint16_t handle = 0;
-			bool bRandomAddress = (TheBTAddress.b[5] >> 4 == 0xC || TheBTAddress.b[5] >> 4 == 0xD); // If the two most significant bits of the address are set to 1, it is defined as a Random Static Address
 			auto CreateConnectionResult = hci_le_create_conn(
 				BlueToothDevice_Handle,
 				96, // interval, Scan Interval: 96 (60 msec)
 				48, // window, Scan Window: 48 (30 msec)
 				0x00, // initiator_filter, Initiator Filter Policy: Use Peer Address (0x00)
-				(bRandomAddress ? LE_RANDOM_ADDRESS : LE_PUBLIC_ADDRESS), // peer_bdaddr_type, Peer Address Type: Public Device Address (0x00)
+				TheDevice.GetBDAddrType(), // peer_bdaddr_type, Peer Address Type: Public Device Address (0x00)
 				TheBTAddress, // BD_ADDR: e3:5e:cc:21:5c:0f (e3:5e:cc:21:5c:0f)
 				LE_RANDOM_ADDRESS, // own_bdaddr_type, Own Address Type: Random Device Address (0x01)
 				24, // min_interval, Connection Interval Min: 24 (30 msec)
@@ -3733,7 +3767,12 @@ template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Ha
 				&handle,
 				15000);	// A 15 second timeout gives me a better chance of success
 			if (ConsoleVerbosity > 0)
-				std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] hci_le_create_conn Return(" << std::dec << CreateConnectionResult << ") handle (" << std::hex << std::setw(4) << std::setfill('0') << handle << ")" << std::endl;
+			{
+				std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] hci_le_create_conn Return(" << std::dec << CreateConnectionResult << ") handle (" << std::hex << std::setw(4) << std::setfill('0') << handle << ")";
+				if (CreateConnectionResult != 0)
+					std::cout << ConsoleRed << " Failed to create connection: " << strerror(errno) << " (" << errno << ")" << ConsoleReset;
+				std::cout << std::endl;
+			}
 			if (CreateConnectionResult == 0)
 			{
 				// Set the HCI filter to receive only events related to the connection handle
@@ -3748,11 +3787,7 @@ template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Ha
 						std::cerr << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] Failed to set HCI filter: " << strerror(errno) << " (" << errno << ")" << std::endl;
 				}
 			}
-			else
-			{
-				if (ConsoleVerbosity > 0)
-					std::cerr << "[" << getTimeISO8601(true) << "] " << ConsoleRed << "[" << ba2string(TheBTAddress) << "] Failed to create connection: " << strerror(errno) << " (" << errno << ")" << ConsoleReset << std::endl;
-			}
+
 #ifdef BT_READ_REMOTE_FEATURES
 			if ((iRet == 0) && (handle != 0))
 			{
@@ -3803,7 +3838,7 @@ template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Ha
 				if (l2cap_socket < 0)
 				{
 					if (ConsoleVerbosity > 0)
-						std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] Failed to create L2CAP socket: " << strerror(errno) << " (" << errno << ")" << std::endl;
+						std::cout << "[" << getTimeISO8601(true) << "] " << ConsoleRed << "[" << ba2string(TheBTAddress) << "] Failed to create L2CAP socket: " << strerror(errno) << " (" << errno << ")" << ConsoleReset << std::endl;
 				}
 				else
 				{
@@ -3816,7 +3851,7 @@ template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Ha
 					if (bind(l2cap_socket, (struct sockaddr*)&srcaddr, sizeof(srcaddr)) < 0)
 					{
 						if (ConsoleVerbosity > 0)
-							std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] Failed to bind L2CAP socket: " << strerror(errno) << " (" << errno << ")" << std::endl;
+							std::cout << "[" << getTimeISO8601(true) << "] " << ConsoleRed << "[" << ba2string(TheBTAddress) << "] Failed to bind L2CAP socket: " << strerror(errno) << " (" << errno << ")" << ConsoleReset << std::endl;
 						close(l2cap_socket);
 					}
 					else
@@ -3826,18 +3861,18 @@ template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Ha
 						memset(&dstaddr, 0, sizeof(dstaddr));
 						dstaddr.l2_family = AF_BLUETOOTH;
 						dstaddr.l2_cid = htobs(ATT_CID);
-						dstaddr.l2_bdaddr_type = bRandomAddress ? BDADDR_LE_RANDOM : BDADDR_LE_PUBLIC;
+						dstaddr.l2_bdaddr_type = TheDevice.GetBDAddrType();
 						bacpy(&dstaddr.l2_bdaddr, &TheBTAddress);
 						if (connect(l2cap_socket, (struct sockaddr*)&dstaddr, sizeof(dstaddr)) < 0)
 						{
 							if (ConsoleVerbosity > 0)
-								std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] Failed to connect: " << strerror(errno) << " (" << errno << ")" << (bRandomAddress ? " BDADDR_LE_RANDOM" : " BDADDR_LE_PUBLIC") << std::endl;
+								std::cout << "[" << getTimeISO8601(true) << "] " << ConsoleRed << "[" << ba2string(TheBTAddress) << "] Failed to connect: " << strerror(errno) << " (" << errno << ")" << (TheDevice.GetBDAddrType() ? " BDADDR_LE_PUBLIC" : " BDADDR_LE_RANDOM") << ConsoleReset << std::endl;
 							close(l2cap_socket);
 						}
 						else
 						{
 							if (ConsoleVerbosity > 0)
-								std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] Connected L2CAP LE connection on ATT channel: " << ATT_CID << (bRandomAddress ? " BDADDR_LE_RANDOM" : " BDADDR_LE_PUBLIC") << std::endl;
+								std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] Connected L2CAP LE connection on ATT channel: " << ATT_CID << (TheDevice.GetBDAddrType() ? " BDADDR_LE_PUBLIC" : " BDADDR_LE_RANDOM") << std::endl;
 
 							unsigned char buf[HCI_MAX_EVENT_SIZE] = { 0 };
 							std::vector<BlueToothService> BTServices;
@@ -4587,8 +4622,8 @@ template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Ha
 										{
 											std::cout << " (Nordic RX)";
 											std::cout << Nordic2Console(pkt.buf);
-											std::cout << std::endl;
 										}
+										std::cout << std::endl;
 									}
 									if (ConnectedThermometerType != ThermometerType::RUUVI)
 										GATT_DataPacketEncrypt(SessionKey, pkt); // This always creates a checksum in the last byte of the data, it only encrypts the data if the SessionKey is nonzero
@@ -4827,6 +4862,13 @@ template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Ha
 						}
 					}
 				}
+			}
+
+			if (CreateConnectionResult != 0)
+			{
+				hci_le_create_conn_cancel(BlueToothDevice_Handle, &TheBTAddress, bt_TimeOut);
+				if (ConsoleVerbosity > 0)
+					std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] hci_le_create_conn_cancel" << std::endl;
 			}
 			if (handle != 0)
 			{
@@ -5247,6 +5289,7 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 																				CurrentDeviceMap = GoveeDevices.find(info->bdaddr);
 																			}
 																			CurrentDeviceMap->second.SetLastReading(localTemp);
+																			CurrentDeviceMap->second.SetBDAddrType(info->bdaddr_type);
 																		}
 																	}
 																	else if (localRuuvi.ReadMSG(ManufacturerID, ManufacturerData))
@@ -5267,6 +5310,7 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 																			CurrentDeviceMap = RuuviDevices.find(info->bdaddr);
 																		}
 																		CurrentDeviceMap->second.SetLastReading(localRuuvi);
+																		CurrentDeviceMap->second.SetBDAddrType(info->bdaddr_type);
 																	}
 																	else if (ConsoleVerbosity > 1)
 																		ConsoleOutLine << iBeacon(ManufacturerID, ManufacturerData);
