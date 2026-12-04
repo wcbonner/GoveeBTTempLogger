@@ -221,6 +221,14 @@ int hci_le_set_random_address(int dd, int to)
 #endif // _BLUEZ_HCI_
 /////////////////////////////////////////////////////////////////////////////
 int ConsoleVerbosity(1);
+std::string ConsoleRed; // Global variables for console colors. These are set to ANSI escape sequences if the console supports it, otherwise they are empty strings.
+std::string ConsoleGreen;
+std::string ConsoleYellow;
+std::string ConsoleBlue;
+std::string ConsoleMagenta;
+std::string ConsoleCyan;
+std::string ConsoleWhite;
+std::string ConsoleReset;
 bool UseBluetooth(true);
 std::filesystem::path LogDirectory;	// If this remains empty, log Files are not created.
 std::filesystem::path CacheDirectory;	// If this remains empty, cache Files are not used. Cache Files should greatly speed up startup of the program if logged data runs multiple years over many devices.
@@ -3689,14 +3697,14 @@ template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Ha
 	uint16_t offset(0);
 	const auto ConnectedThermometerType = TheDevice.GetModel();
 
-	auto btRVal = hci_le_set_scan_enable(BlueToothDevice_Handle, 0x00, 0x00, bt_TimeOut*2);
-	if (btRVal < 0)
+	auto ScanDisableResult = hci_le_set_scan_enable(BlueToothDevice_Handle, 0x00, 0x00, bt_TimeOut);
+	if (ScanDisableResult < 0)
 		// If the standard scan enable commands fails, try the extended command.
-		btRVal = hci_le_set_ext_scan_enable(BlueToothDevice_Handle, 0x00, 0x00, bt_TimeOut*2);
-	if (btRVal < 0)
+		ScanDisableResult = hci_le_set_ext_scan_enable(BlueToothDevice_Handle, 0x00, 0x00, bt_TimeOut);
+	if (ScanDisableResult < 0)
 	{
 		if (ConsoleVerbosity > 0)
-			std::cout << "[                   ] Error: Failed to disable scan: " << strerror(errno) << " (" << errno << ")" << std::endl;
+			std::cerr << "[                   ] " << ConsoleRed << "Error: Failed to disable scan: " << strerror(errno) << " (" << errno << ")" << ConsoleReset << std::endl;
 	}
 	else
 	{
@@ -3708,7 +3716,7 @@ template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Ha
 			// Bluetooth HCI Command - LE Create Connection (BD_ADDR: e3:5e:cc:21:5c:0f (e3:5e:cc:21:5c:0f))
 			uint16_t handle = 0;
 			bool bRandomAddress = (TheBTAddress.b[5] >> 4 == 0xC || TheBTAddress.b[5] >> 4 == 0xD); // If the two most significant bits of the address are set to 1, it is defined as a Random Static Address
-			int iRet = hci_le_create_conn(
+			auto CreateConnectionResult = hci_le_create_conn(
 				BlueToothDevice_Handle,
 				96, // interval, Scan Interval: 96 (60 msec)
 				48, // window, Scan Window: 48 (30 msec)
@@ -3725,7 +3733,26 @@ template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Ha
 				&handle,
 				15000);	// A 15 second timeout gives me a better chance of success
 			if (ConsoleVerbosity > 0)
-				std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] hci_le_create_conn Return(" << std::dec << iRet << ") handle (" << std::hex << std::setw(4) << std::setfill('0') << handle << ")" << std::endl;
+				std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] hci_le_create_conn Return(" << std::dec << CreateConnectionResult << ") handle (" << std::hex << std::setw(4) << std::setfill('0') << handle << ")" << std::endl;
+			if (CreateConnectionResult == 0)
+			{
+				// Set the HCI filter to receive only events related to the connection handle
+				struct hci_filter new_filter;
+				hci_filter_clear(&new_filter);
+				hci_filter_set_ptype(HCI_EVENT_PKT, &new_filter);
+				hci_filter_set_event(EVT_LE_META_EVENT, &new_filter);
+				hci_filter_set_event(EVT_DISCONN_COMPLETE, &new_filter);
+				if (setsockopt(BlueToothDevice_Handle, SOL_HCI, HCI_FILTER, &new_filter, sizeof(new_filter)) < 0)
+				{
+					if (ConsoleVerbosity > 0)
+						std::cerr << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] Failed to set HCI filter: " << strerror(errno) << " (" << errno << ")" << std::endl;
+				}
+			}
+			else
+			{
+				if (ConsoleVerbosity > 0)
+					std::cerr << "[" << getTimeISO8601(true) << "] " << ConsoleRed << "[" << ba2string(TheBTAddress) << "] Failed to create connection: " << strerror(errno) << " (" << errno << ")" << ConsoleReset << std::endl;
+			}
 #ifdef BT_READ_REMOTE_FEATURES
 			if ((iRet == 0) && (handle != 0))
 			{
@@ -3769,7 +3796,7 @@ template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Ha
 					bt_TimeOut);
 			}
 #endif
-			if ((iRet == 0) && (handle != 0))
+			if ((CreateConnectionResult == 0) && (handle != 0))
 			{
 				// allocate a socket
 				int l2cap_socket = socket(AF_BLUETOOTH, SOCK_SEQPACKET, BTPROTO_L2CAP);
@@ -4809,13 +4836,16 @@ template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Ha
 			}
 			if (setsockopt(BlueToothDevice_Handle, SOL_HCI, HCI_FILTER, &original_filter, sizeof(original_filter)) < 0)
 				std::cerr << "[                   ] Error: Could not set socket options: " << strerror(errno) << std::endl;
+			else if (ConsoleVerbosity > 2)
+				std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] Restored original HCI filter" << std::endl;
 		}
-
-		btRVal = hci_le_set_scan_enable(BlueToothDevice_Handle, 0x01, 0x00, bt_TimeOut);
-		if (btRVal < 0)
-			// If the standard scan enable commands fails, try the extended command.
-			btRVal = hci_le_set_ext_scan_enable(BlueToothDevice_Handle, 0x01, 0x00, bt_TimeOut);
 	}
+	// Enable scanning again, so that we can find other devices.
+	// This is done whether or not the disable scan command was successful, because if it failed, we still want to try to enable scanning again.
+	auto ScanEnableResult = hci_le_set_scan_enable(BlueToothDevice_Handle, 0x01, 0x00, bt_TimeOut);
+	if (ScanEnableResult < 0)
+		// If the standard scan enable commands fails, try the extended command.
+		ScanEnableResult = hci_le_set_ext_scan_enable(BlueToothDevice_Handle, 0x01, 0x00, bt_TimeOut);
 
 	if (DataPointsRecieved == 0)
 		TimeDownloadStart = 0;
@@ -8034,6 +8064,17 @@ int main(int argc, char **argv)
 			try { ConsoleVerbosity = std::stoi(optarg); }
 			catch (const std::invalid_argument& ia) { std::cerr << "Invalid argument: " << ia.what() << std::endl; exit(EXIT_FAILURE); }
 			catch (const std::out_of_range& oor) { std::cerr << "Out of Range error: " << oor.what() << std::endl; exit(EXIT_FAILURE); }
+			if ((ConsoleVerbosity > 0) && isatty(STDERR_FILENO) && getenv("TERM") != NULL && getenv("TERM")[0] != 'd')
+			{
+				ConsoleRed = ("\033[31m");
+				ConsoleGreen = ("\033[32m");
+				ConsoleYellow = ("\033[33m");
+				ConsoleBlue = ("\033[34m");
+				ConsoleMagenta = ("\033[35m");
+				ConsoleCyan = ("\033[36m");
+				ConsoleWhite = ("\033[37m");
+				ConsoleReset = ("\033[0m");
+			}
 			break;
 		case 'm':	// --mrtg
 			MRTGAddress = std::string(optarg);
