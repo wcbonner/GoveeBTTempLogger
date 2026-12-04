@@ -3374,12 +3374,12 @@ int bt_LEScan(int BlueToothDevice_Handle, const bool enable, const std::set<bdad
 	static std::vector<std::pair<uint16_t, uint16_t>> ScanParameterList;	// Pair corresponding to ScanInterval and ScanWindow
 	if (ScanParameterList.empty())
 	{
+		ScanParameterList.push_back(std::make_pair(96, 48));	// ScanInterval = 96 (60 msec) ScanWindow = 48 (30 msec) (how long to scan)
 		ScanParameterList.push_back(std::make_pair(18, 18));	// ScanInterval = Scanwindow = 18 (11.25 msec) (how long to scan)
 		//ScanParameterList.push_back(std::make_pair(8000, 800)); // ScanInterval = 8000 (5000 msec) ScanWindow = 800 (500 msec) (how long to scan)
 		//ScanParameterList.push_back(std::make_pair(8000, 8000));// ScanInterval = 8000 (5000 msec) ScanWindow = 8000 (5000 msec) (how long to scan)
 		//ScanParameterList.push_back(std::make_pair(8000, 3200));// ScanInterval = 8000 (5000 msec) ScanWindow = 3200 (2000 msec) (how long to scan)
 		ScanParameterList.push_back(std::make_pair(64, 48));	// ScanInterval = 64 (40 msec) ScanWindow = 48 (30 msec) (how long to scan)
-		ScanParameterList.push_back(std::make_pair(96, 48));	// ScanInterval = 96 (60 msec) ScanWindow = 48 (30 msec) (how long to scan)
 	}
 	const uint8_t bt_ScanFilterDuplicates(0x00);	// Set this once, to make sure I'm consistent through the file.
 	// https://development.libelium.com/ble-networking-guide/scanning-ble-devices
@@ -3864,7 +3864,7 @@ template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Ha
 						dstaddr.l2_family = AF_BLUETOOTH;
 						dstaddr.l2_cid = htobs(ATT_CID);
 						//dstaddr.l2_bdaddr_type = TheDevice.GetBDAddrType();
-						dstaddr.l2_bdaddr_type = (bRandomAddress ? LE_RANDOM_ADDRESS : LE_PUBLIC_ADDRESS); // peer_bdaddr_type, Peer Address Type: Public Device Address (0x00)
+						dstaddr.l2_bdaddr_type = bRandomAddress ? BDADDR_LE_RANDOM : BDADDR_LE_PUBLIC;
 						bacpy(&dstaddr.l2_bdaddr, &TheBTAddress);
 						if (connect(l2cap_socket, (struct sockaddr*)&dstaddr, sizeof(dstaddr)) < 0)
 						{
