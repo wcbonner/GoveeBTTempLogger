@@ -3750,12 +3750,14 @@ template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Ha
 		{
 			// Bluetooth HCI Command - LE Create Connection (BD_ADDR: e3:5e:cc:21:5c:0f (e3:5e:cc:21:5c:0f))
 			uint16_t handle = 0;
+			bool bRandomAddress = (TheBTAddress.b[5] >> 4 == 0xC || TheBTAddress.b[5] >> 4 == 0xD); // If the two most significant bits of the address are set to 1, it is defined as a Random Static Address
 			auto CreateConnectionResult = hci_le_create_conn(
 				BlueToothDevice_Handle,
 				96, // interval, Scan Interval: 96 (60 msec)
 				48, // window, Scan Window: 48 (30 msec)
 				0x00, // initiator_filter, Initiator Filter Policy: Use Peer Address (0x00)
-				TheDevice.GetBDAddrType(), // peer_bdaddr_type, Peer Address Type: Public Device Address (0x00)
+				(bRandomAddress ? LE_RANDOM_ADDRESS : LE_PUBLIC_ADDRESS), // peer_bdaddr_type, Peer Address Type: Public Device Address (0x00)
+				//TheDevice.GetBDAddrType(), // peer_bdaddr_type, Peer Address Type: Public Device Address (0x00)
 				TheBTAddress, // BD_ADDR: e3:5e:cc:21:5c:0f (e3:5e:cc:21:5c:0f)
 				LE_RANDOM_ADDRESS, // own_bdaddr_type, Own Address Type: Random Device Address (0x01)
 				24, // min_interval, Connection Interval Min: 24 (30 msec)
@@ -3861,7 +3863,8 @@ template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Ha
 						memset(&dstaddr, 0, sizeof(dstaddr));
 						dstaddr.l2_family = AF_BLUETOOTH;
 						dstaddr.l2_cid = htobs(ATT_CID);
-						dstaddr.l2_bdaddr_type = TheDevice.GetBDAddrType();
+						//dstaddr.l2_bdaddr_type = TheDevice.GetBDAddrType();
+						dstaddr.l2_bdaddr_type = (bRandomAddress ? LE_RANDOM_ADDRESS : LE_PUBLIC_ADDRESS); // peer_bdaddr_type, Peer Address Type: Public Device Address (0x00)
 						bacpy(&dstaddr.l2_bdaddr, &TheBTAddress);
 						if (connect(l2cap_socket, (struct sockaddr*)&dstaddr, sizeof(dstaddr)) < 0)
 						{
