@@ -4802,6 +4802,14 @@ template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Ha
 													for (auto& iterator : data->buf)
 														std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(iterator);
 												}
+												else if ((data->buf[0] == 0xee && data->buf[1] == 0x01) && (ConsoleVerbosity > 1))
+												{
+													std::cout << " Value: ";
+													for (auto& iterator : data->buf)
+														std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(iterator);
+													std::cout << " (Possible no data available result)";
+													bDownloadInProgress = false;
+												}
 												else if (ConsoleVerbosity > 1)
 												{
 													std::cout << " Value: ";
@@ -4891,6 +4899,11 @@ template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Ha
 	if (ScanEnableResult < 0)
 		// If the standard scan enable commands fails, try the extended command.
 		ScanEnableResult = hci_le_set_ext_scan_enable(BlueToothDevice_Handle, 0x01, 0x00, bt_TimeOut);
+	if (ScanEnableResult < 0)
+	{
+		if (ConsoleVerbosity > 0)
+			std::cerr << "[                   ] " << ConsoleRed << "Error: Failed to enable scan: " << strerror(errno) << " (" << errno << ")" << ConsoleReset << std::endl;
+	}
 
 	if (DataPointsRecieved == 0)
 		TimeDownloadStart = 0;
