@@ -5319,53 +5319,50 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 												}
 												if ((TemperatureInAdvertisment && (ConsoleVerbosity > 0)) || (ConsoleVerbosity > 2))
 													std::cout << ConsoleOutLine.str() << std::endl;
-												if (TemperatureInAdvertisment && 
+												if (info->evt_type == 0x04 && // Scan Response (0x04)
 													(DaysBetweenDataDownload > 0) && 
 													(AllThermometers.find(info->bdaddr) != AllThermometers.end()) && 
 													!LogDirectory.empty())
 												{
 													time_t LastDownloadTime(0);
 													// look up the last download time for this device. If we don't do this, then the device will be downloaded every time we see an advertisment from it, which is not good for battery life.
-													if (AllThermometers.find(info->bdaddr) != AllThermometers.end())
+													if (AllThermometers[info->bdaddr] == ThermometerType::RUUVI)
+													{
+														if (RuuviDevices.find(info->bdaddr) != RuuviDevices.end())
+															LastDownloadTime = RuuviDevices[info->bdaddr].GetLastDownload();
+													}
+													else
+													{
+														if (GoveeDevices.find(info->bdaddr) != GoveeDevices.end())
+															LastDownloadTime = GoveeDevices[info->bdaddr].GetLastDownload();
+													}
+													time_t TimeNow(0);
+													time(&TimeNow);
+													// Don't try to download more often than once a week, because it uses more battery than just the advertisments
+													if (difftime(TimeNow, LastDownloadTime) > (60 * 60 * 24 * DaysBetweenDataDownload))
 													{
 														if (AllThermometers[info->bdaddr] == ThermometerType::RUUVI)
 														{
 															if (RuuviDevices.find(info->bdaddr) != RuuviDevices.end())
-																LastDownloadTime = RuuviDevices[info->bdaddr].GetLastDownload();
+															{
+																auto DownloadTime = BlueZ_HCI_ConnectAndDownload(BlueToothDevice_Handle, RuuviDevices[info->bdaddr]);
+																if (DownloadTime > 0)
+																	RuuviDevices[info->bdaddr].SetLastDownload(DownloadTime);
+															}
 														}
 														else
-														{
+														{ 
 															if (GoveeDevices.find(info->bdaddr) != GoveeDevices.end())
-																LastDownloadTime = GoveeDevices[info->bdaddr].GetLastDownload();
+															{
+																auto DownloadTime = BlueZ_HCI_ConnectAndDownload(BlueToothDevice_Handle, GoveeDevices[info->bdaddr]);
+																if (DownloadTime > 0)
+																	GoveeDevices[info->bdaddr].SetLastDownload(DownloadTime);
+															}
 														}
-														time_t TimeNow(0);
-														time(&TimeNow);
-														// Don't try to download more often than once a week, because it uses more battery than just the advertisments
-														if (difftime(TimeNow, LastDownloadTime) > (60 * 60 * 24 * DaysBetweenDataDownload))
+														if (btRVal < 0)
 														{
-															if (AllThermometers[info->bdaddr] == ThermometerType::RUUVI)
-															{
-																if (RuuviDevices.find(info->bdaddr) != RuuviDevices.end())
-																{
-																	auto DownloadTime = BlueZ_HCI_ConnectAndDownload(BlueToothDevice_Handle, RuuviDevices[info->bdaddr]);
-																	if (DownloadTime > 0)
-																		RuuviDevices[info->bdaddr].SetLastDownload(DownloadTime);
-																}
-															}
-															else
-															{ 
-																if (GoveeDevices.find(info->bdaddr) != GoveeDevices.end())
-																{
-																	auto DownloadTime = BlueZ_HCI_ConnectAndDownload(BlueToothDevice_Handle, GoveeDevices[info->bdaddr]);
-																	if (DownloadTime > 0)
-																		GoveeDevices[info->bdaddr].SetLastDownload(DownloadTime);
-																}
-															}
-															if (btRVal < 0)
-															{
-																bRun = false; // rely on inetd to restart entire process
-																ExitValue = EXIT_FAILURE;
-															}
+															bRun = false; // rely on inetd to restart entire process
+															ExitValue = EXIT_FAILURE;
 														}
 													}
 												}
