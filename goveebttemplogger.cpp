@@ -5141,7 +5141,7 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 													std::cout << "[                   ] ^^ ^^ ^^ ^^ ^^ ^^ ^^ ^^                ^^--> le_advertising_info.length (bytes following)" << std::endl;
 													std::cout << "[                   ] |  |  |  |  |  |  |  ^---------------------> le_advertising_info.bdaddr [" << addr << "]" << std::endl;
 													std::cout << "[                   ] |  |  |  |  |  |  ^------------------------> le_advertising_info.bdaddr_type = " << (info->bdaddr_type==0x00?"Public Device Address (0x00)":"Random Device Address (0x01)") << std::endl;
-													std::cout << "[                   ] |  |  |  |  |  ^---------------------------> le_advertising_info.evt_type = " << (info->evt_type==0x00?"Connectable Undirected Advertising (0x00)":(info->evt_type==0x04?"Scan Response (0x04)":"Unknown")) << std::endl;
+													std::cout << "[                   ] |  |  |  |  |  ^---------------------------> le_advertising_info.evt_type = " << (info->evt_type==0x00?"Connectable Undirected Advertising (0x00)":(info->evt_type==0x02?"Scannable Undirected Advertising (0x02)":(info->evt_type==0x04?"Scan Response (0x04)":"Unknown"))) << std::endl;
 													std::cout << "[                   ] |  |  |  |  ^------------------------------> Num Reports: " << int(meta->data[0]) << std::endl;
 													std::cout << "[                   ] |  |  |  ^---------------------------------> evt_le_meta_event.subevent = " << (meta->subevent==0x02?"LE Advertising Report (0x02)":"Unknown") << std::endl;
 													std::cout << "[                   ] |  |  ^------------------------------------> Parameter Total Length: (bytes following)" << std::endl;
