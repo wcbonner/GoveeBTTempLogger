@@ -5154,7 +5154,7 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 												{
 													int current_offset = 0;
 													bool data_error = false;
-													Govee_Temp localTemp;
+													Govee_Temp localGovee;
 													Ruuvi_Temp localRuuvi;
 													while (!data_error && current_offset < info->length)
 													{
@@ -5202,7 +5202,7 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 																break;
 															case 0x02:	// Incomplete List of 16-bit Service Class UUID
 															case 0x03:	// Complete List of 16-bit Service Class UUIDs
-																localTemp.SetModel((unsigned short*)(&((info->data + current_offset + 1)[1])));
+																localGovee.SetModel((unsigned short*)(&((info->data + current_offset + 1)[1])));
 															case 0x04:	// Incomplete List of 32-bit Service Class UUIDs
 															case 0x05:	// Complete List of 32-bit Service Class UUID
 															case 0x06:	// Incomplete List of 128-bit Service Class UUIDs
@@ -5231,10 +5231,10 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 																localName.clear();
 																for (auto index = 1; index < *(info->data + current_offset); index++)
 																	localName.push_back(char((info->data + current_offset + 1)[index]));
-																localTemp.SetModel(localName);
-																if (localTemp.GetModel() != ThermometerType::Unknown)
+																localGovee.SetModel(localName);
+																if (localGovee.GetModel() != ThermometerType::Unknown)
 																{
-																	AllThermometers.insert_or_assign(info->bdaddr, localTemp.GetModel());
+																	AllThermometers.insert_or_assign(info->bdaddr, localGovee.GetModel());
 																	AddressInDeviceSet = true;
 																}
 																if (ConsoleVerbosity > 2)
@@ -5276,28 +5276,28 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 																		for (auto& Data : ManufacturerData)
 																			ConsoleOutLine << std::setw(2) << int(Data);
 																	}
-																	if (localTemp.GetModel() == ThermometerType::Unknown)
+																	if (localGovee.GetModel() == ThermometerType::Unknown)
 																	{
 																		auto foo = AllThermometers.find(info->bdaddr);
 																		if (foo != AllThermometers.end())
-																			localTemp.SetModel(foo->second);
+																			localGovee.SetModel(foo->second);
 																	}
-																	if (localTemp.ReadMSG(ManufacturerID, ManufacturerData))
+																	if (localGovee.ReadMSG(ManufacturerID, ManufacturerData))
 																	{
-																		if (localTemp.GetModel() == ThermometerType::Unknown)
+																		if (localGovee.GetModel() == ThermometerType::Unknown)
 																		{
 																			auto foo = AllThermometers.find(info->bdaddr);
 																			if (foo != AllThermometers.end())
-																				localTemp.SetModel(foo->second);
+																				localGovee.SetModel(foo->second);
 																		}
-																		if ((TemperatureInAdvertisment = localTemp.IsValid()))
+																		if ((TemperatureInAdvertisment = localGovee.IsValid()))
 																		{
-																			ConsoleOutLine << " " << localTemp.WriteConsole();
+																			ConsoleOutLine << " " << localGovee.WriteConsole();
 																			std::queue<Govee_Temp> foo;
 																			auto ret = GoveeTemperatures.insert(std::pair<bdaddr_t, std::queue<Govee_Temp>>(info->bdaddr, foo));
-																			ret.first->second.push(localTemp);	// puts the measurement in the queue to be written to the log file
+																			ret.first->second.push(localGovee);	// puts the measurement in the queue to be written to the log file
 																			AddressInDeviceSet = true;
-																			UpdateMRTGData(info->bdaddr, localTemp, GoveeMRTGLogs);	// puts the measurement in the fake MRTG data structure
+																			UpdateMRTGData(info->bdaddr, localGovee, GoveeMRTGLogs);	// puts the measurement in the fake MRTG data structure
 																			auto CurrentDeviceMap = GoveeDevices.find(info->bdaddr);
 																			if (CurrentDeviceMap == GoveeDevices.end())
 																			{
@@ -5306,7 +5306,7 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 																				GoveeDevices.insert(std::make_pair(info->bdaddr, newdevice));
 																				CurrentDeviceMap = GoveeDevices.find(info->bdaddr);
 																			}
-																			CurrentDeviceMap->second.SetLastReading(localTemp);
+																			CurrentDeviceMap->second.SetLastReading(localGovee);
 																			CurrentDeviceMap->second.SetBDAddrType(info->bdaddr_type);
 																		}
 																	}
@@ -5351,7 +5351,7 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 												if (TemperatureInAdvertisment && (DaysBetweenDataDownload > 0) && AddressInDeviceSet && !LogDirectory.empty())
 												{
 													time_t LastDownloadTime(0);
-													// look up the last download time and battery level for this device, so we can pass it to the download function. If we don't do this, then the device will be downloaded every time we see an advertisment from it, which is not good for battery life.
+													// look up the last download time for this device. If we don't do this, then the device will be downloaded every time we see an advertisment from it, which is not good for battery life.
 													auto CurrentDeviceTypeMap = AllThermometers.find(info->bdaddr);
 													if (CurrentDeviceTypeMap != AllThermometers.end())
 													{
