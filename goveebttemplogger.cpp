@@ -635,7 +635,6 @@ ThermometerType Govee_Temp::SetModel(const unsigned short* UUID)
 }
 bool Govee_Temp::ReadMSG(const uint16_t Manufacturer, const std::vector<uint8_t>& Data)  // Decode data from the BlueZ DBus interface
 {
-	bool rval = false;
 	if ((Manufacturer == 0xec88) && (Data.size() == 7))// Govee_H5074_xxxx
 	{
 		if (Model == ThermometerType::Unknown)
@@ -653,7 +652,6 @@ bool Govee_Temp::ReadMSG(const uint16_t Manufacturer, const std::vector<uint8_t>
 			Averages = 1;
 		time(&Time);
 		TemperatureMin[0] = TemperatureMax[0] = Temperature[0];	//HACK: make sure that these values are set
-		rval = true;
 	}
 	else if ((Manufacturer == 0xec88) && (Data.size() == 6))// GVH5075_xxxx
 	{
@@ -677,7 +675,6 @@ bool Govee_Temp::ReadMSG(const uint16_t Manufacturer, const std::vector<uint8_t>
 			Averages = 1;
 		time(&Time);
 		TemperatureMin[0] = TemperatureMax[0] = Temperature[0];	//HACK: make sure that these values are set
-		rval = true;
 	}
 	else if ((Manufacturer == 0x0001) && (Data.size() == 6))// GVH5177_xxxx or GVH5174_xxxx or GVH5100_xxxx
 	{
@@ -698,7 +695,6 @@ bool Govee_Temp::ReadMSG(const uint16_t Manufacturer, const std::vector<uint8_t>
 			Averages = 1;
 		time(&Time);
 		TemperatureMin[0] = TemperatureMax[0] = Temperature[0];	//HACK: make sure that these values are set
-		rval = true;
 	}
 	else if ((Manufacturer == 0x0001) && (Data.size() == 8))// GV5111xxxx
 	{
@@ -713,7 +709,6 @@ bool Govee_Temp::ReadMSG(const uint16_t Manufacturer, const std::vector<uint8_t>
 		Averages = 1;
 		time(&Time);
 		TemperatureMin[0] = TemperatureMax[0] = Temperature[0];	//HACK: make sure that these values are set
-		rval = true;
 	}
 	else if ((Manufacturer == 0xec88) && (Data.size() == 9)) // Govee_H5179
 	{
@@ -731,7 +726,6 @@ bool Govee_Temp::ReadMSG(const uint16_t Manufacturer, const std::vector<uint8_t>
 			Averages = 1;
 		time(&Time);
 		TemperatureMin[0] = TemperatureMax[0] = Temperature[0];	//HACK: make sure that these values are set
-		rval = true;
 	}
 	else if (0x004c != Manufacturer) // Ignore 'Apple, Inc.'
 	{
@@ -752,7 +746,6 @@ bool Govee_Temp::ReadMSG(const uint16_t Manufacturer, const std::vector<uint8_t>
 			time(&Time);
 			for (unsigned long index = 0; index < (sizeof(Temperature) / sizeof(Temperature[0])); index++)
 				TemperatureMin[index] = TemperatureMax[index] = Temperature[index];	//HACK: make sure that these values are set
-			rval = IsValid();
 		}
 		else if (Data.size() == 17)	// I'm not checking the Manufacturer data because it appears to be part of the Bluetooth Address on this device
 		{
@@ -791,7 +784,6 @@ bool Govee_Temp::ReadMSG(const uint16_t Manufacturer, const std::vector<uint8_t>
 			time(&Time);
 			for (unsigned long index = 0; index < (sizeof(Temperature) / sizeof(Temperature[0])); index++)
 				TemperatureMin[index] = TemperatureMax[index] = Temperature[index];	//HACK: make sure that these values are set
-			rval = IsValid();
 		}
 		else if (Data.size() == 20)	// I'm not checking the Manufacturer data because it appears to be part of the Bluetooth Address on this device
 		{
@@ -831,11 +823,10 @@ bool Govee_Temp::ReadMSG(const uint16_t Manufacturer, const std::vector<uint8_t>
 				time(&Time);
 				for (unsigned long index = 0; index < (sizeof(Temperature) / sizeof(Temperature[0])); index++)
 					TemperatureMin[index] = TemperatureMax[index] = Temperature[index];	//HACK: make sure that these values are set
-				rval = IsValid();
 			}
 		}
 	}
-	return(rval);
+	return(IsValid());
 }
 void Govee_Temp::SetMinMax(const Govee_Temp& a)
 {
@@ -1362,7 +1353,6 @@ bool Ruuvi_Temp::ReadCache(const std::string& data)
 }
 bool Ruuvi_Temp::ReadMSG(const uint16_t Manufacturer, const std::vector<uint8_t>& Data)  // Decode data from the BlueZ DBus interface
 {
-	bool rval = false;
 	if ((Manufacturer == 0x0499) && (Data[0] == 5)) // Ruuvi Data format 5 (RAWv2)
 	{
 		// [2026-04-15T09:36:03] 46 [DD:4C:E8:7A:11:6E] (Flags) 06 (Manu) 0499:050A514E65C7C10378FE3CFFCCB9760EE1CADD4CE87A116E
@@ -1379,9 +1369,8 @@ bool Ruuvi_Temp::ReadMSG(const uint16_t Manufacturer, const std::vector<uint8_t>
 		BluetoothAddress = { Data[23], Data[22], Data[21], Data[20], Data[19], Data[18] };
 		Averages = 1;
 		time(&Time);
-		rval = true;
 	}
-	return(rval);
+	return(IsValid());
 }
 void Ruuvi_Temp::SetMinMax(const Ruuvi_Temp& a)
 {
