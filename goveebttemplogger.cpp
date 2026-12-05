@@ -5234,7 +5234,7 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 																localGovee.SetModel(localName);
 																if (localGovee.GetModel() != ThermometerType::Unknown)
 																{
-																	AllThermometers.insert_or_assign(info->bdaddr, localGovee.GetModel());
+																	AllThermometers[info->bdaddr] = localGovee.GetModel();
 																	AddressInDeviceSet = true;
 																}
 																if (ConsoleVerbosity > 2)
@@ -5352,68 +5352,46 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 												{
 													time_t LastDownloadTime(0);
 													// look up the last download time for this device. If we don't do this, then the device will be downloaded every time we see an advertisment from it, which is not good for battery life.
-													auto CurrentDeviceTypeMap = AllThermometers.find(info->bdaddr);
-													if (CurrentDeviceTypeMap != AllThermometers.end())
+													if (AllThermometers.find(info->bdaddr) != AllThermometers.end())
 													{
-														if (CurrentDeviceTypeMap->second == ThermometerType::RUUVI)
+														if (AllThermometers[info->bdaddr] == ThermometerType::RUUVI)
 														{
-															auto CurrentDeviceMap = RuuviDevices.find(info->bdaddr);
-															if (CurrentDeviceMap == RuuviDevices.end())
-															{
-																Ruuvi_Device newdevice;
-																newdevice.SetMACAddress(info->bdaddr);
-																RuuviDevices.insert(std::make_pair(info->bdaddr, newdevice));
-																CurrentDeviceMap = RuuviDevices.find(info->bdaddr);
-															}
-															LastDownloadTime = CurrentDeviceMap->second.GetLastDownload();
+															if (RuuviDevices.find(info->bdaddr) != RuuviDevices.end())
+																LastDownloadTime = RuuviDevices[info->bdaddr].GetLastDownload();
 														}
 														else
 														{
-															auto CurrentDeviceMap = GoveeDevices.find(info->bdaddr);
-															if (CurrentDeviceMap == GoveeDevices.end())
-															{
-																Govee_Device newdevice;
-																newdevice.SetMACAddress(info->bdaddr);
-																GoveeDevices.insert(std::make_pair(info->bdaddr, newdevice));
-																CurrentDeviceMap = GoveeDevices.find(info->bdaddr);
-															}
-															LastDownloadTime = CurrentDeviceMap->second.GetLastDownload();
+															if (GoveeDevices.find(info->bdaddr) != GoveeDevices.end())
+																LastDownloadTime = GoveeDevices[info->bdaddr].GetLastDownload();
 														}
-													}
-													time_t TimeNow(0);
-													time(&TimeNow);
-													// Don't try to download more often than once a week, because it uses more battery than just the advertisments
-													if (difftime(TimeNow, LastDownloadTime) > (60 * 60 * 24 * DaysBetweenDataDownload))
-													{
-														time_t DownloadTime(0);
-														if (CurrentDeviceTypeMap->second == ThermometerType::RUUVI)
+														time_t TimeNow(0);
+														time(&TimeNow);
+														// Don't try to download more often than once a week, because it uses more battery than just the advertisments
+														if (difftime(TimeNow, LastDownloadTime) > (60 * 60 * 24 * DaysBetweenDataDownload))
 														{
-															auto CurrentDeviceMap = RuuviDevices.find(info->bdaddr);
-															if (CurrentDeviceMap != RuuviDevices.end())
+															if (AllThermometers[info->bdaddr] == ThermometerType::RUUVI)
 															{
-																//bt_LEScan(BlueToothDevice_Handle, false, BT_WhiteList, HCI_Passive_Scanning);
-																DownloadTime = BlueZ_HCI_ConnectAndDownload(BlueToothDevice_Handle, CurrentDeviceMap->second);
-																if (DownloadTime > 0)
-																	CurrentDeviceMap->second.SetLastDownload(DownloadTime);
-																//btRVal = bt_LEScan(BlueToothDevice_Handle, true, BT_WhiteList, HCI_Passive_Scanning);
+																if (RuuviDevices.find(info->bdaddr) != RuuviDevices.end())
+																{
+																	auto DownloadTime = BlueZ_HCI_ConnectAndDownload(BlueToothDevice_Handle, RuuviDevices[info->bdaddr]);
+																	if (DownloadTime > 0)
+																		RuuviDevices[info->bdaddr].SetLastDownload(DownloadTime);
+																}
 															}
-														}
-														else
-														{ 
-															auto CurrentDeviceMap = GoveeDevices.find(info->bdaddr);
-															if (CurrentDeviceMap != GoveeDevices.end())
+															else
+															{ 
+																if (GoveeDevices.find(info->bdaddr) != GoveeDevices.end())
+																{
+																	auto DownloadTime = BlueZ_HCI_ConnectAndDownload(BlueToothDevice_Handle, GoveeDevices[info->bdaddr]);
+																	if (DownloadTime > 0)
+																		GoveeDevices[info->bdaddr].SetLastDownload(DownloadTime);
+																}
+															}
+															if (btRVal < 0)
 															{
-																//bt_LEScan(BlueToothDevice_Handle, false, BT_WhiteList, HCI_Passive_Scanning);
-																DownloadTime = BlueZ_HCI_ConnectAndDownload(BlueToothDevice_Handle, CurrentDeviceMap->second);
-																if (DownloadTime > 0)
-																	CurrentDeviceMap->second.SetLastDownload(DownloadTime);
-																//btRVal = bt_LEScan(BlueToothDevice_Handle, true, BT_WhiteList, HCI_Passive_Scanning);
+																bRun = false; // rely on inetd to restart entire process
+																ExitValue = EXIT_FAILURE;
 															}
-														}
-														if (btRVal < 0)
-														{
-															bRun = false; // rely on inetd to restart entire process
-															ExitValue = EXIT_FAILURE;
 														}
 													}
 												}
