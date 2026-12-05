@@ -433,6 +433,7 @@ public:
 	double GetPressureMin(void) const { return(0); };	// Fake pressure value to make it easier to use the same code for Ruuvi and Govee data. Ruuvi has a pressure sensor, but Govee does not.
 	double GetPressureMax(void) const { return(0); };	// Fake pressure value to make it easier to use the same code for Ruuvi and Govee data. Ruuvi has a pressure sensor, but Govee does not.
 	int GetBattery(void) const { return(Battery); };
+	int SetBattery(const int newBattery) { int oldBattery = Battery; Battery = newBattery; return(oldBattery); };
 	ThermometerType GetModel(void) const { return(Model); };
 	const std::string GetModelAsString(void) const { return(ThermometerType2String(Model)); };
 	ThermometerType SetModel(const std::string& Name);
@@ -1169,6 +1170,7 @@ public:
 	double GetPressureMin(void) const { return(std::min((Pressure + 50000.0) / 100.0, (PressureMin + 50000.0) / 100.0)); };
 	double GetPressureMax(void) const { return(std::max((Pressure + 50000.0) / 100.0, (PressureMax + 50000.0) / 100.0)); };
 	double GetBattery(void) const { return(double(Battery) / 20.0 ); };
+	double SetBattery(const double newBattery) { unsigned short oldBattery = Battery;  Battery = (newBattery * 20.0); return(double(oldBattery) / 20.0); };
 	double GetTXPower(void) const { return((TXPower * 2) - 40); };
 	double GetAccelerationX(void) const { return(AccelerationX/1000.0); };
 	double GetAccelerationY(void) const { return(AccelerationY/1000.0); };
@@ -3722,7 +3724,7 @@ void GATT_DataPacketDecrypt(const std::array<uint8_t, 16>& session_key, GATT_Dat
 const std::array<uint8_t, 16> PreSharedKey{ 0x4d, 0x61, 0x6b, 0x69, 0x6e, 0x67, 0x4c, 0x69, 0x66, 0x65, 0x53, 0x6d, 0x61, 0x72, 0x74, 0x65 }; // The Govee Home app contains a hardcoded 16-byte PSK: "MakingLifeSmarte"
 /////////////////////////////////////////////////////////////////////////////
 // Connect to a Thermometer device over Bluetooth and download its historical data.
-template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Handle, T & TheDevice, int BatteryToRecord = 0)
+template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Handle, T & TheDevice)
 {
 	const bdaddr_t TheBTAddress(TheDevice.GetMACAddress());
 	if (ConsoleVerbosity > 2)
@@ -4706,7 +4708,7 @@ template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Ha
 														std::cout << " " << std::dec << Temperature;
 														std::cout << " " << std::dec << Humidity;
 													}
-													Govee_Temp localTemp(TimeDownloadStart - (60 * offset--), Temperature, Humidity, BatteryToRecord);
+													Govee_Temp localTemp(TimeDownloadStart - (60 * offset--), Temperature, Humidity, TheDevice.GetBattery());
 													localTemp.SetModel(ConnectedThermometerType);
 													std::queue<Govee_Temp> foo;
 													auto ret = GoveeTemperatures.insert(std::pair<bdaddr_t, std::queue<Govee_Temp>>(TheBTAddress, foo));
@@ -4749,9 +4751,9 @@ template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Ha
 															std::cout << " (Temperature Offset: " << std::hex << std::setw(2) << std::setfill('0') << unsigned(data->buf[2]) << ")";
 														break;
 													case 0x08:
-														BatteryToRecord = data->buf[2];
+														TheDevice.SetBattery(data->buf[2]);
 														if (ConsoleVerbosity > 1)
-															std::cout << " (Battery Level: " << std::dec << unsigned(BatteryToRecord) << "%)";
+															std::cout << " (Battery Level: " << std::dec << unsigned(TheDevice.GetBattery()) << "%)";
 														break;
 													case 0x0c:
 														TheDevice.SetMACAddress(*reinterpret_cast<bdaddr_t*>(data->buf + 2));
@@ -5348,7 +5350,6 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 													std::cout << ConsoleOutLine.str() << std::endl;
 												if (TemperatureInAdvertisment && (DaysBetweenDataDownload > 0) && AddressInDeviceSet && !LogDirectory.empty())
 												{
-													int BatteryToRecord(0);
 													time_t LastDownloadTime(0);
 													// look up the last download time and battery level for this device, so we can pass it to the download function. If we don't do this, then the device will be downloaded every time we see an advertisment from it, which is not good for battery life.
 													auto CurrentDeviceTypeMap = AllThermometers.find(info->bdaddr);
@@ -5364,8 +5365,6 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 																RuuviDevices.insert(std::make_pair(info->bdaddr, newdevice));
 																CurrentDeviceMap = RuuviDevices.find(info->bdaddr);
 															}
-															if (CurrentDeviceMap->second.GetLastReading().IsValid())
-																BatteryToRecord = CurrentDeviceMap->second.GetLastReading().GetBattery();
 															LastDownloadTime = CurrentDeviceMap->second.GetLastDownload();
 														}
 														else
@@ -5378,8 +5377,6 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 																GoveeDevices.insert(std::make_pair(info->bdaddr, newdevice));
 																CurrentDeviceMap = GoveeDevices.find(info->bdaddr);
 															}
-															if (CurrentDeviceMap->second.GetLastReading().IsValid())
-																BatteryToRecord = CurrentDeviceMap->second.GetLastReading().GetBattery();
 															LastDownloadTime = CurrentDeviceMap->second.GetLastDownload();
 														}
 													}
@@ -5395,7 +5392,7 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 															if (CurrentDeviceMap != RuuviDevices.end())
 															{
 																//bt_LEScan(BlueToothDevice_Handle, false, BT_WhiteList, HCI_Passive_Scanning);
-																DownloadTime = BlueZ_HCI_ConnectAndDownload(BlueToothDevice_Handle, CurrentDeviceMap->second, BatteryToRecord);
+																DownloadTime = BlueZ_HCI_ConnectAndDownload(BlueToothDevice_Handle, CurrentDeviceMap->second);
 																if (DownloadTime > 0)
 																	CurrentDeviceMap->second.SetLastDownload(DownloadTime);
 																//btRVal = bt_LEScan(BlueToothDevice_Handle, true, BT_WhiteList, HCI_Passive_Scanning);
@@ -5407,7 +5404,7 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 															if (CurrentDeviceMap != GoveeDevices.end())
 															{
 																//bt_LEScan(BlueToothDevice_Handle, false, BT_WhiteList, HCI_Passive_Scanning);
-																DownloadTime = BlueZ_HCI_ConnectAndDownload(BlueToothDevice_Handle, CurrentDeviceMap->second, BatteryToRecord);
+																DownloadTime = BlueZ_HCI_ConnectAndDownload(BlueToothDevice_Handle, CurrentDeviceMap->second);
 																if (DownloadTime > 0)
 																	CurrentDeviceMap->second.SetLastDownload(DownloadTime);
 																//btRVal = bt_LEScan(BlueToothDevice_Handle, true, BT_WhiteList, HCI_Passive_Scanning);
