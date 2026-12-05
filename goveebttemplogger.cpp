@@ -5112,7 +5112,6 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 											{
 												time(&TimeAdvertisment);
 												const le_advertising_info* const info = (le_advertising_info*)(meta->data + 1);
-												bool AddressInDeviceSet(GoveeTemperatures.end() != GoveeTemperatures.find(info->bdaddr));
 												bool TemperatureInAdvertisment(false);
 												char addr[19] = { 0 };
 												ba2str(&info->bdaddr, addr);
@@ -5224,7 +5223,6 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 																if (localGovee.GetModel() != ThermometerType::Unknown)
 																{
 																	AllThermometers[info->bdaddr] = localGovee.GetModel();
-																	AddressInDeviceSet = true;
 																}
 																if (ConsoleVerbosity > 2)
 																	ConsoleOutLine << " (Name) " << localName;
@@ -5279,52 +5277,36 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 																			if (foo != AllThermometers.end())
 																				localGovee.SetModel(foo->second);
 																		}
-																		if ((TemperatureInAdvertisment = localGovee.IsValid()))
-																		{
-																			ConsoleOutLine << " " << localGovee.WriteConsole();
-																			std::queue<Govee_Temp> foo;
-																			auto ret = GoveeTemperatures.insert(std::pair<bdaddr_t, std::queue<Govee_Temp>>(info->bdaddr, foo));
-																			ret.first->second.push(localGovee);	// puts the measurement in the queue to be written to the log file
-																			AddressInDeviceSet = true;
-																			UpdateMRTGData(info->bdaddr, localGovee, GoveeMRTGLogs);	// puts the measurement in the fake MRTG data structure
-																			auto CurrentDeviceMap = GoveeDevices.find(info->bdaddr);
-																			if (CurrentDeviceMap == GoveeDevices.end())
-																			{
-																				Govee_Device newdevice;
-																				newdevice.SetMACAddress(info->bdaddr);
-																				GoveeDevices.insert(std::make_pair(info->bdaddr, newdevice));
-																				CurrentDeviceMap = GoveeDevices.find(info->bdaddr);
-																			}
-																			CurrentDeviceMap->second.SetLastReading(localGovee);
-																			CurrentDeviceMap->second.SetBDAddrType(info->bdaddr_type);
-																		}
+																		ConsoleOutLine << " " << localGovee.WriteConsole();
+																		TemperatureInAdvertisment = localGovee.IsValid();
+																		std::queue<Govee_Temp> foo;
+																		auto ret = GoveeTemperatures.insert(std::pair<bdaddr_t, std::queue<Govee_Temp>>(info->bdaddr, foo));
+																		ret.first->second.push(localGovee);	// puts the measurement in the queue to be written to the log file
+																		GoveeDevices[info->bdaddr].SetLastReading(localGovee);
+																		GoveeDevices[info->bdaddr].SetMACAddress(info->bdaddr);
+																		GoveeDevices[info->bdaddr].SetBDAddrType(info->bdaddr_type);
+																		AllThermometers[info->bdaddr] = localGovee.GetModel();
+																		UpdateMRTGData(info->bdaddr, localGovee, GoveeMRTGLogs);	// puts the measurement in the fake MRTG data structure
 																	}
 																	else if (localRuuvi.ReadMSG(ManufacturerID, ManufacturerData))
 																	{
+																		ConsoleOutLine << " " << localRuuvi.WriteConsole();
 																		TemperatureInAdvertisment = localRuuvi.IsValid();
 																		std::queue<Ruuvi_Temp> foo;
 																		auto ret = RuuviTemperatures.insert(std::pair<bdaddr_t, std::queue<Ruuvi_Temp>>(info->bdaddr, foo));
 																		ret.first->second.push(localRuuvi);	// puts the measurement in the queue to be written to the log file
-																		AddressInDeviceSet = true;
-																		ConsoleOutLine << " " << localRuuvi.WriteConsole();
+																		RuuviDevices[info->bdaddr].SetLastReading(localRuuvi);
+																		RuuviDevices[info->bdaddr].SetMACAddress(info->bdaddr);
+																		RuuviDevices[info->bdaddr].SetBDAddrType(info->bdaddr_type);
+																		AllThermometers[info->bdaddr] = localRuuvi.GetModel();
 																		UpdateMRTGData(info->bdaddr, localRuuvi, RuuviMRTGLogs);	// puts the measurement in the fake MRTG data structure
-																		auto CurrentDeviceMap = RuuviDevices.find(info->bdaddr);
-																		if (CurrentDeviceMap == RuuviDevices.end())
-																		{
-																			Ruuvi_Device newdevice;
-																			newdevice.SetMACAddress(info->bdaddr);
-																			RuuviDevices.insert(std::make_pair(info->bdaddr, newdevice));
-																			CurrentDeviceMap = RuuviDevices.find(info->bdaddr);
-																		}
-																		CurrentDeviceMap->second.SetLastReading(localRuuvi);
-																		CurrentDeviceMap->second.SetBDAddrType(info->bdaddr_type);
 																	}
 																	else if (ConsoleVerbosity > 1)
 																		ConsoleOutLine << iBeacon(ManufacturerID, ManufacturerData);
 																}
 																break;
 															default:
-																if ((AddressInDeviceSet && (ConsoleVerbosity > 1)) || (ConsoleVerbosity > 2))
+																if (((AllThermometers.find(info->bdaddr) != AllThermometers.end()) && (ConsoleVerbosity > 1)) || (ConsoleVerbosity > 2))
 																{
 																	ConsoleOutLine << " (Other: " << std::hex << std::uppercase << std::setw(2) << std::setfill('0') << int(*(info->data + current_offset + 1)) << ") ";
 																	for (auto index = 1; index < *(info->data + current_offset); index++)
@@ -5337,7 +5319,10 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 												}
 												if ((TemperatureInAdvertisment && (ConsoleVerbosity > 0)) || (ConsoleVerbosity > 2))
 													std::cout << ConsoleOutLine.str() << std::endl;
-												if (TemperatureInAdvertisment && (DaysBetweenDataDownload > 0) && AddressInDeviceSet && !LogDirectory.empty())
+												if (TemperatureInAdvertisment && 
+													(DaysBetweenDataDownload > 0) && 
+													(AllThermometers.find(info->bdaddr) != AllThermometers.end()) && 
+													!LogDirectory.empty())
 												{
 													time_t LastDownloadTime(0);
 													// look up the last download time for this device. If we don't do this, then the device will be downloaded every time we see an advertisment from it, which is not good for battery life.
