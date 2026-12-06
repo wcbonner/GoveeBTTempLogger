@@ -926,6 +926,7 @@ public:
 	};
 	Govee_Device() : 
 		State(ConnectionState::Disconnected), 
+		Connectable(false),
 		MACAddress({ 0 }),
 		Name(""), 
 		SerialNumber(0),
@@ -938,6 +939,8 @@ public:
 	ConnectionState NextState(void);
 	ConnectionState SetState(ConnectionState value) { auto oldState = State; State = value; return(oldState); }
 	ConnectionState ResetState(void) { auto oldState = State; State = ConnectionState::Disconnected; return(oldState); }
+	bool GetConnectable(void) const { return(Connectable); }
+	bool SetConnectable(bool value) { auto oldValue = Connectable; Connectable = value; return(oldValue); }
 	bool IsEncrypted(void) const { return(bluez_Characteristics.find("00010203-0405-0607-0809-0a0b0c0d2b10") != bluez_Characteristics.end()); }
 	std::string GetFirmwareVersion(void) const { return(FirmwareVersion); }
 	std::string SetFirmwareVersion(const std::string& value) { auto oldValue = FirmwareVersion; FirmwareVersion = value; return(oldValue); }
@@ -961,6 +964,7 @@ public:
 protected:
 	std::string Name;
 	ConnectionState State;
+	bool Connectable;
 	std::array<uint8_t, 16> SessionKey;
 	std::string FirmwareVersion;
 	std::string HardwareVersion;
@@ -1475,6 +1479,7 @@ public:
 	};
 	Ruuvi_Device() :
 		State(ConnectionState::Disconnected),
+		Connectable(false),
 		MACAddress({ 0 }),
 		SerialNumber(0),
 		LastDownload(0),
@@ -1484,6 +1489,8 @@ public:
 	ConnectionState NextState(void);
 	ConnectionState SetState(ConnectionState value) { auto oldState = State; State = value; return(oldState); }
 	ConnectionState ResetState(void) { auto oldState = State; State = ConnectionState::Disconnected; return(oldState); }
+	bool GetConnectable(void) const { return(Connectable); }
+	bool SetConnectable(bool value) { auto oldValue = Connectable; Connectable = value; return(oldValue); }
 	time_t GetLastDownload(void) const { return(LastDownload); }
 	time_t SetLastDownload(time_t value) { auto oldValue = LastDownload; LastDownload = value; return(oldValue); }
 	std::string GetFirmwareVersion(void) const { return(FirmwareVersion); }
@@ -1501,6 +1508,7 @@ public:
 	uint8_t SetBDAddrType(uint8_t value) { auto oldValue = bdaddr_type; bdaddr_type = value; return(oldValue); }
 private:
 	ConnectionState State;
+	bool Connectable;
 	std::string FirmwareVersion;
 	std::string HardwareVersion;
 	bdaddr_t MACAddress;
@@ -3719,10 +3727,12 @@ template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Ha
 	if (ConsoleVerbosity > 2)
 		std::cout << "[                   ] " << __func__ << " " << ba2string(TheBTAddress) << std::endl;
 	time_t TimeDownloadStart(0);
+	if (TheDevice.GetConnectable())
+	{
 	uint16_t DataPointsRecieved(0);
 	uint16_t offset(0);
 	const auto ConnectedThermometerType = TheDevice.GetModel();
-
+	// Disable scanning before connecting to the device
 	auto ScanDisableResult = hci_le_set_scan_enable(BlueToothDevice_Handle, 0x00, 0x00, bt_TimeOut);
 	if (ScanDisableResult < 0)
 		// If the standard scan enable commands fails, try the extended command.
@@ -4942,6 +4952,7 @@ template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Ha
 			TimeDownloadStart -= static_cast<long>(60) * offset;
 		}
 	}
+	}
 	return(TimeDownloadStart);
 }
 void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_WhiteList, int& ExitValue, const bool bMonitorLoggingDirectory, const bool HCI_Passive_Scanning)
@@ -5285,6 +5296,7 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 																		GoveeDevices[info->bdaddr].SetLastReading(localGovee);
 																		GoveeDevices[info->bdaddr].SetMACAddress(info->bdaddr);
 																		GoveeDevices[info->bdaddr].SetBDAddrType(info->bdaddr_type);
+																		GoveeDevices[info->bdaddr].SetConnectable(info->evt_type == 0x00);
 																		AllThermometers[info->bdaddr] = localGovee.GetModel();
 																		UpdateMRTGData(info->bdaddr, localGovee, GoveeMRTGLogs);	// puts the measurement in the fake MRTG data structure
 																	}
@@ -5298,6 +5310,7 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 																		RuuviDevices[info->bdaddr].SetLastReading(localRuuvi);
 																		RuuviDevices[info->bdaddr].SetMACAddress(info->bdaddr);
 																		RuuviDevices[info->bdaddr].SetBDAddrType(info->bdaddr_type);
+																		RuuviDevices[info->bdaddr].SetConnectable(info->evt_type == 0x00);
 																		AllThermometers[info->bdaddr] = localRuuvi.GetModel();
 																		UpdateMRTGData(info->bdaddr, localRuuvi, RuuviMRTGLogs);	// puts the measurement in the fake MRTG data structure
 																	}
