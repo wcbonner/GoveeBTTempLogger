@@ -436,7 +436,7 @@ public:
 	int SetBattery(const int newBattery) { int oldBattery = Battery; Battery = newBattery; return(oldBattery); };
 	ThermometerType GetModel(void) const { return(Model); };
 	const std::string GetModelAsString(void) const { return(ThermometerType2String(Model)); };
-	ThermometerType SetModel(const std::string& Name);
+	ThermometerType SetModel(const std::string& Name) { ThermometerType rval = Model; Model = String2ThermometerType(Name); return(rval); };
 	ThermometerType SetModel(const unsigned short* UUID);
 	ThermometerType SetModel(const ThermometerType newModel) { ThermometerType oldModel = Model; Model = newModel; return(oldModel); };
 	enum granularity { minute, day, week, month, year };
@@ -609,12 +609,6 @@ bool Govee_Temp::ReadCache(const std::string& data)
 	ssValue >> HumidityMax;
 	ssValue >> Battery;
 	ssValue >> Averages;
-	return(rval);
-}
-ThermometerType Govee_Temp::SetModel(const std::string& Name)
-{
-	ThermometerType rval = Model;
-	Model = String2ThermometerType(Name);
 	return(rval);
 }
 ThermometerType Govee_Temp::SetModel(const unsigned short* UUID)
@@ -1171,6 +1165,7 @@ public:
 	double GetAccelerationY(void) const { return(AccelerationY/1000.0); };
 	double GetAccelerationZ(void) const { return(AccelerationZ/1000.0); };
 	ThermometerType GetModel(void) const { return(Model); };
+	ThermometerType SetModel(const std::string& Name) { ThermometerType rval = Model; Model = String2ThermometerType(Name); return(rval); };
 	ThermometerType SetModel(const ThermometerType newModel) { ThermometerType oldModel = Model; Model = newModel; return(oldModel); };
 	enum granularity { minute, day, week, month, year };
 	void NormalizeTime(granularity type);
@@ -1227,6 +1222,7 @@ Ruuvi_Temp::Ruuvi_Temp(const std::string& data)
 		std::string TheBlueToothAddressString;
 		ssValue >> TheBlueToothAddressString;
 		BluetoothAddress = string2ba(TheBlueToothAddressString);
+		Model = ThermometerType::RUUVI;
 		Averages = 1;
 	}
 }
@@ -1371,6 +1367,7 @@ bool Ruuvi_Temp::ReadMSG(const uint16_t Manufacturer, const std::vector<uint8_t>
 		MovementCounter = Data[15];
 		MeasurementSequenceNumber = int(Data[16]) << 8 | int(Data[17]);
 		BluetoothAddress = { Data[23], Data[22], Data[21], Data[20], Data[19], Data[18] };
+		Model = ThermometerType::RUUVI;
 		Averages = 1;
 		time(&Time);
 	}
@@ -5216,13 +5213,14 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 																localName.clear();
 																for (auto index = 1; index < *(info->data + current_offset); index++)
 																	localName.push_back(char((info->data + current_offset + 1)[index]));
-																localGovee.SetModel(localName);
-																if (localGovee.GetModel() != ThermometerType::Unknown)
+																if (String2ThermometerType(localName) != ThermometerType::Unknown)
+																	AllThermometers[info->bdaddr] = String2ThermometerType(localName);
+																if (AllThermometers.find(info->bdaddr) != AllThermometers.end())
 																{
-																	AllThermometers[info->bdaddr] = localGovee.GetModel();
-																	if (info->evt_type != 0x04) // Event Type: Scan Response (0x04)
-																		if (GoveeDevices.find(info->bdaddr) != GoveeDevices.end())
-																			GoveeDevices[info->bdaddr].SetConnectable(info->evt_type == 0x00); // Event Type: Connectable Undirected Advertising (0x00)
+																	if (AllThermometers[info->bdaddr] == ThermometerType::RUUVI)
+																		localRuuvi.SetModel(localName);
+																	else
+																		localGovee.SetModel(localName);
 																}
 																if (ConsoleVerbosity > 2)
 																	ConsoleOutLine << " (Name) " << localName;
@@ -5279,7 +5277,6 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 																		GoveeDevices[info->bdaddr].SetLastReading(localGovee);
 																		GoveeDevices[info->bdaddr].SetMACAddress(info->bdaddr);
 																		GoveeDevices[info->bdaddr].SetBDAddrType(info->bdaddr_type);
-																		GoveeDevices[info->bdaddr].SetConnectable(info->evt_type == 0x00);
 																		AllThermometers[info->bdaddr] = localGovee.GetModel();
 																		UpdateMRTGData(info->bdaddr, localGovee, GoveeMRTGLogs);	// puts the measurement in the fake MRTG data structure
 																	}
@@ -5293,7 +5290,6 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 																		RuuviDevices[info->bdaddr].SetLastReading(localRuuvi);
 																		RuuviDevices[info->bdaddr].SetMACAddress(info->bdaddr);
 																		RuuviDevices[info->bdaddr].SetBDAddrType(info->bdaddr_type);
-																		RuuviDevices[info->bdaddr].SetConnectable(info->evt_type == 0x00);
 																		AllThermometers[info->bdaddr] = localRuuvi.GetModel();
 																		UpdateMRTGData(info->bdaddr, localRuuvi, RuuviMRTGLogs);	// puts the measurement in the fake MRTG data structure
 																	}
@@ -5311,6 +5307,32 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 															}
 															current_offset += data_len + 1;
 														}
+													}
+													switch (info->evt_type)
+													{
+													case 0x00:	// Connectable Undirected Advertising (0x00)
+														if (ConsoleVerbosity > 2)
+															ConsoleOutLine << " (Connectable Undirected Advertising)";
+														if (GoveeDevices.find(info->bdaddr) != GoveeDevices.end())
+															GoveeDevices[info->bdaddr].SetConnectable(true);
+														else if (RuuviDevices.find(info->bdaddr) != RuuviDevices.end())
+															RuuviDevices[info->bdaddr].SetConnectable(true);
+														break;
+													case 0x02:	// Scannable Undirected Advertising (0x02)
+														if (ConsoleVerbosity > 2)
+															ConsoleOutLine << " (Scannable Undirected Advertising)";
+														if (GoveeDevices.find(info->bdaddr) != GoveeDevices.end())
+															GoveeDevices[info->bdaddr].SetConnectable(false);
+														else if (RuuviDevices.find(info->bdaddr) != RuuviDevices.end())
+															RuuviDevices[info->bdaddr].SetConnectable(false);
+														break;
+													case 0x04:	// Scan Response (0x04)
+														if (ConsoleVerbosity > 2)
+															ConsoleOutLine << " (Scan Response)";
+														break;
+													default:
+														if (ConsoleVerbosity > 2)
+															ConsoleOutLine << " (Unknown Event Type: " << std::hex << std::uppercase << std::setw(2) << std::setfill('0') << int(info->evt_type) << ")";
 													}
 												}
 												if ((TemperatureInAdvertisment && (ConsoleVerbosity > 0)) || (ConsoleVerbosity > 2))
