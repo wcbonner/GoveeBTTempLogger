@@ -1928,49 +1928,35 @@ void ReadPersistenceFile(std::map<bdaddr_t, ThermometerType>& ThermometerTypes, 
 					
 					if (TheLineElements.size() > 1)
 					{
-						ThermometerTypes.insert_or_assign(TheBlueToothAddress, String2ThermometerType(TheLineElements[1]));
+						ThermometerTypes[TheBlueToothAddress] = String2ThermometerType(TheLineElements[1]);
 						if (TheLineElements.size() > 2)
 						{
-							if (String2ThermometerType(TheLineElements[1]) == ThermometerType::RUUVI)
+							if (ThermometerTypes[TheBlueToothAddress] == ThermometerType::RUUVI)
 							{
-								auto CurrentDeviceMap = RuuviDevices.find(TheBlueToothAddress);
-								if (CurrentDeviceMap == RuuviDevices.end())
-								{
-									Ruuvi_Device newdevice;
-									newdevice.SetMACAddress(TheBlueToothAddress);
-									RuuviDevices.insert(std::make_pair(TheBlueToothAddress, newdevice));
-									CurrentDeviceMap = RuuviDevices.find(TheBlueToothAddress);
-								}
-								CurrentDeviceMap->second.SetLastDownload(ISO8601totime(TheLineElements[2]));
+								RuuviDevices[TheBlueToothAddress].SetMACAddress(TheBlueToothAddress);
+								RuuviDevices[TheBlueToothAddress].SetLastDownload(ISO8601totime(TheLineElements[2]));
 							}
 							else
 							{
-								auto CurrentDeviceMap = GoveeDevices.find(TheBlueToothAddress);
-								if (CurrentDeviceMap == GoveeDevices.end())
-								{
-									Govee_Device newdevice;
-									newdevice.SetMACAddress(TheBlueToothAddress);
-									GoveeDevices.insert(std::make_pair(TheBlueToothAddress, newdevice));
-									CurrentDeviceMap = GoveeDevices.find(TheBlueToothAddress);
-								}
-								CurrentDeviceMap->second.SetLastDownload(ISO8601totime(TheLineElements[2]));
+								GoveeDevices[TheBlueToothAddress].SetMACAddress(TheBlueToothAddress);
+								GoveeDevices[TheBlueToothAddress].SetLastDownload(ISO8601totime(TheLineElements[2]));
 								if (TheLineElements.size() > 3)
 									if (TheLineElements[3].substr(0, 3) == "HW:")
 									{
 										TheLineElements[3].erase(0, 3);
-										CurrentDeviceMap->second.SetHardwareVersion(TheLineElements[3]);
+										GoveeDevices[TheBlueToothAddress].SetHardwareVersion(TheLineElements[3]);
 									}
 								if (TheLineElements.size() > 4)
 									if (TheLineElements[4].substr(0, 3) == "FW:")
 									{
 										TheLineElements[4].erase(0, 3);
-										CurrentDeviceMap->second.SetFirmwareVersion(TheLineElements[4]);
+										GoveeDevices[TheBlueToothAddress].SetFirmwareVersion(TheLineElements[4]);
 									}
 								if (TheLineElements.size() > 5)
 									if (TheLineElements[5].substr(0, 3) == "SN:")
 									{
 										TheLineElements[5].erase(0, 3);
-										CurrentDeviceMap->second.SetSerialNumber(std::stoi(TheLineElements[5]));
+										GoveeDevices[TheBlueToothAddress].SetSerialNumber(std::stoi(TheLineElements[5]));
 									}
 							}
 						}
@@ -4015,7 +4001,7 @@ template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Ha
 									std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== BT_ATT_OP_READ_BY_TYPE_REQ GATT_CHARAC_UUID BT_ATT_OP_ERROR_RSP" << std::endl;
 							}
 
-							if (ConsoleVerbosity > 0)
+							if (ConsoleVerbosity > 1)
 							{
 								// List accumulated Services
 								for (auto & bts : BTServices)
@@ -4868,7 +4854,7 @@ template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Ha
 									}
 								}
 							}
-							if (ConsoleVerbosity > 0)
+							if (ConsoleVerbosity > 1)
 								std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] Closing l2cap_socket" << std::endl;
 							close(l2cap_socket);
 						}
@@ -4885,7 +4871,7 @@ template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Ha
 			if (handle != 0)
 			{
 				hci_disconnect(BlueToothDevice_Handle, handle, HCI_OE_USER_ENDED_CONNECTION, 2000);
-				if (ConsoleVerbosity > 0)
+				if (ConsoleVerbosity > 1)
 					std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] hci_disconnect" << std::endl;
 			}
 			if (setsockopt(BlueToothDevice_Handle, SOL_HCI, HCI_FILTER, &original_filter, sizeof(original_filter)) < 0)
@@ -5234,6 +5220,9 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 																if (localGovee.GetModel() != ThermometerType::Unknown)
 																{
 																	AllThermometers[info->bdaddr] = localGovee.GetModel();
+																	if (info->evt_type != 0x04) // Event Type: Scan Response (0x04)
+																		if (GoveeDevices.find(info->bdaddr) != GoveeDevices.end())
+																			GoveeDevices[info->bdaddr].SetConnectable(info->evt_type == 0x00); // Event Type: Connectable Undirected Advertising (0x00)
 																}
 																if (ConsoleVerbosity > 2)
 																	ConsoleOutLine << " (Name) " << localName;
@@ -5275,19 +5264,13 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 																			ConsoleOutLine << std::setw(2) << int(Data);
 																	}
 																	if (localGovee.GetModel() == ThermometerType::Unknown)
-																	{
-																		auto foo = AllThermometers.find(info->bdaddr);
-																		if (foo != AllThermometers.end())
-																			localGovee.SetModel(foo->second);
-																	}
+																		if (AllThermometers.find(info->bdaddr) != AllThermometers.end())
+																			localGovee.SetModel(AllThermometers[info->bdaddr]);
 																	if (localGovee.ReadMSG(ManufacturerID, ManufacturerData))
 																	{
 																		if (localGovee.GetModel() == ThermometerType::Unknown)
-																		{
-																			auto foo = AllThermometers.find(info->bdaddr);
-																			if (foo != AllThermometers.end())
-																				localGovee.SetModel(foo->second);
-																		}
+																			if (AllThermometers.find(info->bdaddr) != AllThermometers.end())
+																				localGovee.SetModel(AllThermometers[info->bdaddr]);
 																		ConsoleOutLine << " " << localGovee.WriteConsole();
 																		TemperatureInAdvertisment = localGovee.IsValid();
 																		std::queue<Govee_Temp> foo;
