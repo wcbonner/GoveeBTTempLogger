@@ -3385,14 +3385,14 @@ int bt_LEScan(int BlueToothDevice_Handle, const bool enable, const std::set<bdad
 		if (!BT_WhiteList.empty())
 		{
 			const bdaddr_t TestAddress = { 0xff, 0xff, 0xff, 0xff, 0xff, 0xff }; // BDADDR_ALL;
-			if (TestAddress == *BT_WhiteList.begin()) // if first element in whitelist is FFFFFFFFFF
+			if (TestAddress == *BT_WhiteList.begin()) // if first element in whitelist is FF:FF:FF:FF:FF:FF
 			{
 				if (ConsoleVerbosity > 0)
 					std::cout << "[" << getTimeISO8601(true) << "] BlueTooth Address Filter:";
 				else
 					if (difftime(TimeNow, LastScanEnableMessage) > (60 * 5)) // Reduce Spamming Syslog
 						std::cerr << "BlueTooth Address Filter:";
-				for (auto& iter : GoveeMRTGLogs)
+				for (auto& iter : AllThermometers)
 				{
 					const bdaddr_t FilterAddress(iter.first);
 					bool bRandomAddress = (FilterAddress.b[5] >> 4 == 0xC || FilterAddress.b[5] >> 4 == 0xD); // If the two most significant bits of the address are set to 1, it is defined as a Random Static Address
