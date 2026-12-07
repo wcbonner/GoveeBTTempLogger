@@ -3433,7 +3433,7 @@ int bt_LEScan(int BlueToothDevice_Handle, const bool enable, const std::set<bdad
 			// If the standard scan parameters commands fails, try the extended command.
 			btRVal = hci_le_set_ext_scan_parameters(BlueToothDevice_Handle, bt_ScanType, htobs(bt_ScanInterval), htobs(bt_ScanWindow), LE_RANDOM_ADDRESS, bt_ScanFilterPolicy, bt_TimeOut);
 		if (btRVal < 0)
-			std::cerr << "[                   ] Error: Failed to set scan parameters: " << strerror(errno) << std::endl;
+			std::cerr << "[                   ] " << ConsoleRed << "Error: Failed to set scan parameters: " << strerror(errno) << ConsoleReset << std::endl;
 		else
 		{
 			btRVal = hci_le_set_scan_enable(BlueToothDevice_Handle, 0x01, bt_ScanFilterDuplicates, bt_TimeOut);
@@ -3442,7 +3442,7 @@ int bt_LEScan(int BlueToothDevice_Handle, const bool enable, const std::set<bdad
 				btRVal = hci_le_set_ext_scan_enable(BlueToothDevice_Handle, 0x01, bt_ScanFilterDuplicates, bt_TimeOut);
 			if (btRVal < 0)
 			{
-				std::cerr << "[                   ] Error: Failed to enable scan: " << strerror(errno) << " (" << errno << ")" << std::endl;
+				std::cerr << "[                   ] " << ConsoleRed << "Error: Failed to enable scan: " << strerror(errno) << " (" << errno << ")" << ConsoleReset << std::endl;
 				if (errno == EPERM)
 				{
 					std::cerr << "**********************************************************" << std::endl;
@@ -4872,7 +4872,7 @@ template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Ha
 					std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] hci_disconnect" << std::endl;
 			}
 			if (setsockopt(BlueToothDevice_Handle, SOL_HCI, HCI_FILTER, &original_filter, sizeof(original_filter)) < 0)
-				std::cerr << "[                   ] Error: Could not set socket options: " << strerror(errno) << std::endl;
+				std::cerr << "[                   ] " << ConsoleRed << "Error: Could not set socket options: " << strerror(errno) << ConsoleReset << std::endl;
 			else if (ConsoleVerbosity > 2)
 				std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] Restored original HCI filter" << std::endl;
 		}
@@ -4947,7 +4947,7 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 	else
 		BlueToothDevice_ID = hci_devid(ControllerAddress.c_str());
 	if (BlueToothDevice_ID < 0)
-		std::cerr << "[                   ] Error: Bluetooth device not found" << std::endl;
+		std::cerr << "[                   ] " << ConsoleRed << "Error: Bluetooth device not found" << ConsoleReset << std::endl;
 	else
 	{
 		if (ConsoleVerbosity > 0)
@@ -4964,7 +4964,7 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 
 		int BlueToothDevice_Handle = hci_open_dev(BlueToothDevice_ID);
 		if (BlueToothDevice_Handle < 0)
-			std::cerr << "[                   ] Error: Cannot open device: " << strerror(errno) << std::endl;
+			std::cerr << "[                   ] " << ConsoleRed << "Error: Cannot open device: " << strerror(errno) << ConsoleReset << std::endl;
 		else
 		{
 			// (2023-11-09) I'm resetting, downing, and upping the device in an attempt to have the device always in the same state as if I'd powered off the pi.
@@ -4973,7 +4973,7 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 			if (ioctl(BlueToothDevice_Handle, HCIDEVRESET, BlueToothDevice_ID) < 0)
 			{
 				if (ConsoleVerbosity > 0)
-					std::cout << "[                   ] Error: Reset failed device: hci" << BlueToothDevice_ID << ". " << strerror(errno) << "(" << errno << ")" << std::endl;
+					std::cout << "[                   ] " << ConsoleRed << "Error: Reset failed device: hci" << BlueToothDevice_ID << ". " << strerror(errno) << "(" << errno << ")" << ConsoleReset << std::endl;
 				else
 					std::cerr << "Error: Reset failed device: hci" << BlueToothDevice_ID << ". " << strerror(errno) << "(" << errno << ")" << std::endl;
 			}
@@ -4985,7 +4985,7 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 			if (ioctl(BlueToothDevice_Handle, HCIDEVDOWN, BlueToothDevice_ID) < 0)
 			{
 				if (ConsoleVerbosity > 0)
-					std::cout << "[                   ] Error: Cannot down device: hci" << BlueToothDevice_ID << ". " << strerror(errno) << "(" << errno << ")" << std::endl;
+					std::cout << "[                   ] " << ConsoleRed << "Error: Cannot down device: hci" << BlueToothDevice_ID << ". " << strerror(errno) << "(" << errno << ")" << ConsoleReset << std::endl;
 				else
 					std::cerr << "Error: Cannot down device: hci" << BlueToothDevice_ID << ". " << strerror(errno) << "(" << errno << ")" << std::endl;
 			}
@@ -5005,7 +5005,7 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 				}
 				else
 					if (ConsoleVerbosity > 0)
-						std::cout << "[                   ] Error: Cannot init device: hci" << BlueToothDevice_ID << ". " << strerror(errno) << "(" << errno << ")" << std::endl;
+						std::cout << "[                   ] " << ConsoleRed << "Error: Cannot init device: hci" << BlueToothDevice_ID << ". " << strerror(errno) << "(" << errno << ")" << ConsoleReset << std::endl;
 					else
 						std::cerr << "Error: Cannot init device: hci" << BlueToothDevice_ID << ". " << strerror(errno) << "(" << errno << ")" << std::endl;
 			}
@@ -5015,7 +5015,7 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 
 			int on = 1; // Nonblocking on = 1, off = 0;
 			if (ioctl(BlueToothDevice_Handle, FIONBIO, (char*)&on) < 0)
-				std::cerr << "[                   ] Error: Could set device to non-blocking: " << strerror(errno) << std::endl;
+				std::cerr << "[                   ] " << ConsoleRed << "Error: Could set device to non-blocking: " << strerror(errno) << ConsoleReset << std::endl;
 			else
 			{
 				hci_le_set_random_address(BlueToothDevice_Handle, bt_TimeOut);	// 2023-11-29 Added this command to fix problem with Raspberry Pi Zero 2 W Issue #50
@@ -5062,7 +5062,7 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 						hci_filter_set_ptype(HCI_EVENT_PKT, &new_filter);
 						hci_filter_set_event(EVT_LE_META_EVENT, &new_filter);
 						if (setsockopt(BlueToothDevice_Handle, SOL_HCI, HCI_FILTER, &new_filter, sizeof(new_filter)) < 0)
-							std::cerr << "[                   ] Error: Could not set socket options: " << strerror(errno) << std::endl;
+							std::cerr << "[                   ] " << ConsoleRed << "Error: Could not set socket options: " << strerror(errno) << ConsoleReset << std::endl;
 						else
 						{
 							bRun = true;
@@ -5092,7 +5092,7 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 										// a *huge* deal just doing one read and then back to select, here.
 										ssize_t bufDataLen = read(BlueToothDevice_Handle, buf, sizeof(buf));
 										if (bufDataLen > HCI_MAX_EVENT_SIZE)
-											std::cerr << "[                   ] Error: bufDataLen (" << bufDataLen << ") > HCI_MAX_EVENT_SIZE (" << HCI_MAX_EVENT_SIZE << ")" << std::endl;
+											std::cerr << "[                   ] " << ConsoleRed << "Error: bufDataLen (" << bufDataLen << ") > HCI_MAX_EVENT_SIZE (" << HCI_MAX_EVENT_SIZE << ")" << ConsoleReset << std::endl;
 										if (bufDataLen > (HCI_EVENT_HDR_SIZE + 1 + LE_ADVERTISING_INFO_SIZE))
 										{
 											if (ConsoleVerbosity > 4)
@@ -5332,7 +5332,7 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 														break;
 													default:
 														if (ConsoleVerbosity > 2)
-															ConsoleOutLine << " (Unknown Event Type: " << std::hex << std::uppercase << std::setw(2) << std::setfill('0') << int(info->evt_type) << ")";
+															ConsoleOutLine << ConsoleCyan << " (Unknown Event Type: " << std::hex << std::uppercase << std::setw(2) << std::setfill('0') << int(info->evt_type) << ")" << ConsoleReset;
 													}
 												}
 												if ((TemperatureInAdvertisment && (ConsoleVerbosity > 0)) || (ConsoleVerbosity > 2))
@@ -5399,12 +5399,12 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 										else if (bRun && (errno == EAGAIN))
 										{
 											// EAGAIN : Resource temporarily unavailable (may be the same value as EWOULDBLOCK) (POSIX.1-2001).
-											std::cerr << "Error: " << strerror(errno) << " (" << errno << ")" << std::endl;
+											std::cerr << ConsoleRed << "Error: " << strerror(errno) << " (" << errno << ")" << ConsoleReset << std::endl;
 										}
 										else if (errno == EINTR)
 										{
 											// EINTR : Interrupted function call (POSIX.1-2001); see signal(7).
-											std::cerr << "Error: " << strerror(errno) << " (" << errno << ")" << std::endl;
+											std::cerr << ConsoleRed<< "Error: " << strerror(errno) << " (" << errno << ")" << ConsoleReset << std::endl;
 											bRun = false;
 										}
 									}
