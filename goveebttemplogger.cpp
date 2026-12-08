@@ -1468,23 +1468,54 @@ Ruuvi_Temp& Ruuvi_Temp::operator +=(const Ruuvi_Temp& b)
 	else if (b.IsValid())
 	{
 		Time = std::max(Time, b.Time); // Use the maximum time (newest time)
-		Temperature = ((Temperature * Averages) + (b.Temperature * b.Averages)) / (Averages + b.Averages);
+		if (Temperature == 0x8000)
+			Temperature = b.Temperature;
+		else if (b.Temperature != 0x8000)
+			Temperature = ((Temperature * Averages) + (b.Temperature * b.Averages)) / (Averages + b.Averages);
 		TemperatureMin = std::min(std::min(Temperature, TemperatureMin), b.TemperatureMin);
 		TemperatureMax = std::max(std::max(Temperature, TemperatureMax), b.TemperatureMax);
-		Humidity = ((Humidity * Averages) + (b.Humidity * b.Averages)) / (Averages + b.Averages);
+		if (Humidity == 0xFFFF)
+			Humidity = b.Humidity;
+		else if (b.Humidity != 0xFFFF)
+			Humidity = ((Humidity * Averages) + (b.Humidity * b.Averages)) / (Averages + b.Averages);
 		HumidityMin = std::min(std::min(Humidity, HumidityMin), b.HumidityMin);
 		HumidityMax = std::max(std::max(Humidity, HumidityMax), b.HumidityMax);
-		Pressure = ((Pressure * Averages) + (b.Pressure * b.Averages)) / (Averages + b.Averages);
+		if (Pressure == 0xFFFFFFFF)
+			Pressure = b.Pressure;
+		else if (b.Pressure != 0xFFFFFFFF)
+			Pressure = ((Pressure * Averages) + (b.Pressure * b.Averages)) / (Averages + b.Averages);
 		PressureMin = std::min(std::min(Pressure, PressureMin), b.PressureMin);
 		PressureMax = std::max(std::max(Pressure, PressureMax), b.PressureMax);
-		AccelerationX = ((AccelerationX * Averages) + (b.AccelerationX * b.Averages)) / (Averages + b.Averages);
-		AccelerationY = ((AccelerationY * Averages) + (b.AccelerationY * b.Averages)) / (Averages + b.Averages);
-		AccelerationZ = ((AccelerationZ * Averages) + (b.AccelerationZ * b.Averages)) / (Averages + b.Averages);
-		Battery = std::min(Battery, b.Battery);
-		TXPower = std::min(TXPower, b.TXPower);
-		MovementCounter = std::max(MovementCounter, b.MovementCounter);
-		MeasurementSequenceNumber = std::max(MeasurementSequenceNumber, b.MeasurementSequenceNumber);
-			BluetoothAddress = b.BluetoothAddress; // This is important in case "a" was initialized but not valid
+		if (AccelerationX == 0x8000)
+			AccelerationX = b.AccelerationX;
+		else if (b.AccelerationX != 0x8000)
+			AccelerationX = ((AccelerationX * Averages) + (b.AccelerationX * b.Averages)) / (Averages + b.Averages);
+		if (AccelerationY == 0x8000)
+			AccelerationY = b.AccelerationY;
+		else if (b.AccelerationY != 0x8000)
+			AccelerationY = ((AccelerationY * Averages) + (b.AccelerationY * b.Averages)) / (Averages + b.Averages);
+		if (AccelerationZ == 0x8000)
+			AccelerationZ = b.AccelerationZ;
+		else if (b.AccelerationZ != 0x8000)
+			AccelerationZ = ((AccelerationZ * Averages) + (b.AccelerationZ * b.Averages)) / (Averages + b.Averages);
+		if (Battery == 0xFFFF)
+			Battery = b.Battery;
+		else if (b.Battery != 0xFFFF)
+			Battery = std::min(Battery, b.Battery);
+		if (TXPower == 0x1F)
+			TXPower = b.TXPower;
+		else if (b.TXPower != 0x1F)
+			TXPower = std::min(TXPower, b.TXPower);
+		if (MovementCounter == 0xFF)
+			MovementCounter = b.MovementCounter;
+		else if (b.MovementCounter != 0xFF)
+			MovementCounter = std::max(MovementCounter, b.MovementCounter);
+		if (MeasurementSequenceNumber == 0xFFFF)
+			MeasurementSequenceNumber = b.MeasurementSequenceNumber;
+		else if (b.MeasurementSequenceNumber != 0xFFFF)
+			MeasurementSequenceNumber = std::max(MeasurementSequenceNumber, b.MeasurementSequenceNumber);
+		if (BluetoothAddress == bdaddr_t{}) // This is important in case "a" was initialized but not valid
+			BluetoothAddress = b.BluetoothAddress;
 		Averages += b.Averages; // existing average + new average
 	}
 	return(*this);
