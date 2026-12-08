@@ -1102,7 +1102,22 @@ bool operator ==(const bdaddr_t& a, const bdaddr_t& b)
 	B = B << 8 | b.b[0];
 	return(A == B);
 }
-/////////////////////////////////////////////////////////////////////////////
+bool operator !=(const bdaddr_t& a, const bdaddr_t& b)
+{
+	unsigned long long A = a.b[5];
+	A = A << 8 | a.b[4];
+	A = A << 8 | a.b[3];
+	A = A << 8 | a.b[2];
+	A = A << 8 | a.b[1];
+	A = A << 8 | a.b[0];
+	unsigned long long B = b.b[5];
+	B = B << 8 | b.b[4];
+	B = B << 8 | b.b[3];
+	B = B << 8 | b.b[2];
+	B = B << 8 | b.b[1];
+	B = B << 8 | b.b[0];
+	return(A != B);
+}/////////////////////////////////////////////////////////////////////////////
 std::string ba2string(const bdaddr_t& TheBlueToothAddress)
 {
 	std::ostringstream oss;
@@ -1226,7 +1241,7 @@ Ruuvi_Temp::Ruuvi_Temp(const std::string& data)
 		Averages = 1;
 	}
 }
-Ruuvi_Temp::Ruuvi_Temp(const uint8_t data[], const bdaddr_t theBluetoothAddress)
+Ruuvi_Temp::Ruuvi_Temp(const uint8_t data[11], const bdaddr_t theBluetoothAddress) // This constructor is used to create a Ruuvi_Temp object from logged data received from a Ruuvi sensor in connected state
 {
 	*this = Ruuvi_Temp();	// Make sure all values are initialized, even if the data is invalid. This allows the IsValid() function to work correctly.
 	BluetoothAddress = theBluetoothAddress;
@@ -1283,17 +1298,28 @@ std::string Ruuvi_Temp::WriteTXT(const char seperator) const
 std::string Ruuvi_Temp::WriteConsole(void) const
 {
 	std::ostringstream ssValue;
-	ssValue << "(Temp) " << std::setw(4) << std::dec << std::fixed << std::setprecision(1) << GetTemperature() << "\u00B0" << "C";
-	ssValue << " (Humidity) " << std::setw(4) << std::right << std::setprecision(2) << GetHumidity() << std::left << "%";
-	ssValue << " (Pressure) " << std::setw(7) << std::right << std::setprecision(2) << GetPressure() << std::left << " hPa";
-	ssValue << " (Battery) " << std::setw(2) << std::right << std::setprecision(0) << GetBattery() << std::left << "%";
-	ssValue << " (TXPower) " << std::setw(2) << std::right << std::setprecision(0) << GetTXPower() << std::left << " dBm";
-	ssValue << " (AccelerationX) " << std::setw(6) << std::right << std::setprecision(3) << GetAccelerationX() << std::left << " g";
-	ssValue << " (AccelerationY) " << std::setw(6) << std::right << std::setprecision(3) << GetAccelerationY() << std::left << " g";
-	ssValue << " (AccelerationZ) " << std::setw(6) << std::right << std::setprecision(3) << GetAccelerationZ() << std::left << " g";
-	ssValue << " (MovementCounter) " << int(MovementCounter);
-	ssValue << " (MeasurementSequenceNumber) " << MeasurementSequenceNumber;
-	ssValue << " (BluetoothAddress) " << ba2string(BluetoothAddress);
+	if (Temperature != 0x8000)
+		ssValue << "(Temp) " << std::setw(4) << std::dec << std::fixed << std::setprecision(1) << GetTemperature() << "\u00B0" << "C";
+	if (Humidity != 0xFFFF)
+		ssValue << " (Humidity) " << std::setw(4) << std::right << std::setprecision(2) << GetHumidity() << std::left << "%";
+	if (Pressure != 0xFFFF)
+		ssValue << " (Pressure) " << std::setw(7) << std::right << std::setprecision(2) << GetPressure() << std::left << " hPa";
+	if (Battery != 0xFFFF)
+		ssValue << " (Battery) " << std::setw(2) << std::right << std::setprecision(0) << GetBattery() << std::left << "%";
+	if (TXPower != 0x1F)
+		ssValue << " (TXPower) " << std::setw(2) << std::right << std::setprecision(0) << GetTXPower() << std::left << " dBm";
+	if (AccelerationX != 0x8000)
+		ssValue << " (AccelerationX) " << std::setw(6) << std::right << std::setprecision(3) << GetAccelerationX() << std::left << " g";
+	if (AccelerationY != 0x8000)
+		ssValue << " (AccelerationY) " << std::setw(6) << std::right << std::setprecision(3) << GetAccelerationY() << std::left << " g";
+	if (AccelerationZ != 0x8000)
+		ssValue << " (AccelerationZ) " << std::setw(6) << std::right << std::setprecision(3) << GetAccelerationZ() << std::left << " g";
+	if (MovementCounter != 0xFF)
+		ssValue << " (MovementCounter) " << int(MovementCounter);
+	if (MeasurementSequenceNumber != 0xFFFF)
+		ssValue << " (MeasurementSequenceNumber) " << MeasurementSequenceNumber;
+	if (BluetoothAddress != bdaddr_t( { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }))
+		ssValue << " (BluetoothAddress) " << ba2string(BluetoothAddress);
 	ssValue << " (Ruuvi)";
 	return(ssValue.str());
 }
@@ -1588,39 +1614,6 @@ std::string Nordic2Console(const uint8_t Data[11])
 		Data[10] == 0xFF)
 	{ 
 		ssValue << " (No more logs)";
-	}
-	else
-	{
-		ssValue << " " << timeToISO8601(time_t((Data[3] << 24U) | (Data[4] << 16U) | (Data[5] << 8U) | (Data[6])));
-		switch (Data[1])
-		{
-		case 0x30:
-			//ssValue << " (temperature)";
-			{
-				long temp = (Data[7] << 24U) | (Data[8] << 16U) | (Data[9] << 8U) | (Data[10]);
-				double tempC = double(temp) / 100.0;
-				ssValue << " " << std::fixed << std::setprecision(2) << tempC << "\u00B0C";
-			}
-			break;
-		case 0x31:
-			//ssValue << " (humidity)";
-			{
-				long humidity = (Data[7] << 24U) | (Data[8] << 16U) | (Data[9] << 8U) | (Data[10]);
-				double humidityPercent = double(humidity) / 100.0;
-				ssValue << " " << std::fixed << std::setprecision(2) << humidityPercent << "%";
-			}
-			break;
-		case 0x32:
-			//ssValue << " (pressure)";
-			{
-				long pressure = (Data[7] << 24U) | (Data[8] << 16U) | (Data[9] << 8U) | (Data[10]);
-				double pressureHpa = double(pressure) / 100.0;
-				ssValue << " " << std::fixed << std::setprecision(2) << pressureHpa << " hPa";
-			}
-			break;
-		default:
-			ssValue << " (Unknown)";
-		}
 	}
 	return(ssValue.str());	
 }
@@ -4156,7 +4149,7 @@ template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Ha
 									}
 							}
 
-							if (bt_Handle_AuthNotify != 0)
+							if (bt_Handle_AuthNotify != 0) // Govee Devices with encryption enabled have an AUTH_NOTIFY handle
 							{
 								// The following made a read request to the AUTH_CONFIG handle, which resulted in a notification from the AUTH_NOTIFY handle with the 16 byte value of 0201000002010000000000000000000000000000
 								// it was in the Govee App and doesn't apper to be required for the authentication process, so I'm not sure what it's for, but here is the log of the interaction:
@@ -4394,7 +4387,7 @@ template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Ha
 							}
 
 							std::queue<GATT_DataPacket> WritePacketQueue;
-							if (ConnectedThermometerType == ThermometerType::RUUVI)
+							if (ConnectedThermometerType == ThermometerType::RUUVI) // This is where I read the interactive device characteristics before I start a buld download
 							{
 								std::queue<GATT_ReadPacket> ReadPacketQueue;
 								bt_uuid_t DEVICE_INFORMATION_SERVICE; bt_uuid16_create(&DEVICE_INFORMATION_SERVICE, 0x180A);
@@ -4416,7 +4409,7 @@ template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Ha
 									if (-1 == send(l2cap_socket, &pkt, sizeof(pkt), 0))
 									{
 										buf[0] = BT_ATT_OP_ERROR_RSP;
-										std::cout << "[                   ] [" << ba2string(TheBTAddress) << "] <== BT_ATT_OP_ERROR_RSP" << std::endl;
+										std::cout << "[                   ] [" << ba2string(TheBTAddress) << "]" << ConsoleRed << " <== BT_ATT_OP_ERROR_RSP" << ConsoleReset << std::endl;
 										break;
 									}
 									else
@@ -4467,7 +4460,7 @@ template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Ha
 									WritePacketQueue.push(MyRequest);
 								}
 							}
-							else
+							else // ConnectedThermometerType == ThermometerType::GOVEE (One of the many types of Govee devices)
 							{
 #ifdef DEBUG
 #define TEST_COMMANDS
@@ -4664,7 +4657,7 @@ template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Ha
 												for (auto index = 3; index < bufDataLen; index++)
 													std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(buf[index]);
 											}
-											if (data->handle == bt_Handle_ReturnData)
+											if (data->handle == bt_Handle_ReturnData) // INTELLI_ROCKS_DATA Govee data packet, this is where the temperature and humidity data is sent from the device
 											{
 												offset = uint16_t(data->buf[0]) << 8 | uint16_t(data->buf[1]);
 												if (offset < 7)	// If offset is 6 or less we are in the last bit of data, and as soon as we decode it we can close the connection.
@@ -4698,7 +4691,7 @@ template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Ha
 													DataPointsRecieved++;
 												}
 											}
-											else if (data->handle == bt_Handle_DeviceData)
+											else if (data->handle == bt_Handle_DeviceData) // INTELLI_ROCKS_DEVICE Govee device command response, this is where the device sends back a response to a command that was sent to it.
 											{ 
 												if (data->buf[0] == 0xaa) // command response
 												{
@@ -4772,7 +4765,7 @@ template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Ha
 													}
 												}
 											}
-											else if (data->handle == bt_Handle_RequestData)
+											else if (data->handle == bt_Handle_RequestData) // INTELLI_ROCKS_COMMAND Govee data request response, this is where the device sends back a response to a command that was sent to it.
 											{
 												if ((data->buf[0] == 0x33 && data->buf[1] == 0x01) && (ConsoleVerbosity > 1))
 												{
@@ -4801,7 +4794,7 @@ template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Ha
 														std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(iterator);
 												}
 											}
-											else if (data->handle == bt_Handle_NordicTX)
+											else if (data->handle == bt_Handle_NordicTX) // RUUVI_DATA This is where the ruuvi device sends back the temperature and humidity data.
 											{
 												if (ConsoleVerbosity > 1)
 													std::cout << " (Nordic TX)";
@@ -4824,6 +4817,8 @@ template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Ha
 													Ruuvi_Temp localTemp(&(buf[3]), TheBTAddress);
 													if (localTemp.IsValid())
 													{
+														if (ConsoleVerbosity > 1)
+															std::cout << localTemp.WriteConsole();
 														std::queue<Ruuvi_Temp> foo;
 														auto ret = RuuviTemperatures.insert(std::pair<bdaddr_t, std::queue<Ruuvi_Temp>>(TheBTAddress, foo));
 														ret.first->second.push(localTemp);
