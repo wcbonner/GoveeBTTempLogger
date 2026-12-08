@@ -218,9 +218,44 @@ int hci_le_set_random_address(int dd, int to)
 	return 0;
 }
 #endif // BT_HCI_CMD_LE_SET_RANDOM_ADDRESS
+int hci_le_create_conn_cancel(int dd, const bdaddr_t* bdaddr, int to)
+{
+	//struct bt_hci_cp_le_create_conn_cancel {
+	//	bdaddr_t bdaddr;
+	//} __attribute__((packed)) cp;
+	//memset(&cp, 0, sizeof(cp));
+	//bacpy(&cp.bdaddr, bdaddr);
+	//uint8_t status = 0;
+	//struct hci_request rq;
+	//memset(&rq, 0, sizeof(rq));
+	//rq.ogf = OGF_LE_CTL;
+	//rq.ocf = OCF_LE_CREATE_CONN_CANCEL;
+	//rq.cparam = &cp;
+	//rq.clen = sizeof(cp);
+	//rq.rparam = &status;
+	//rq.rlen = 1;
+	//if (hci_send_req(dd, &rq, to) < 0)
+	//	return -1;
+	//if (status) {
+	//	errno = EIO;
+	//	return -1;
+	//}
+
+	//uint16_t HCI_OCF_LE_CREATE_CONN_CANCEL = 0x3D; // HCI_LE_Create_Connection_Cancel OCF
+	//uint16_t HCI_OGF_LE = 0x08; // Opcode Group Field for LE commands
+	return hci_send_cmd(dd, OGF_LE_CTL, OCF_LE_CREATE_CONN_CANCEL, 0, NULL);;
+}
 #endif // _BLUEZ_HCI_
 /////////////////////////////////////////////////////////////////////////////
 int ConsoleVerbosity(1);
+std::string ConsoleRed; // Global variables for console colors. These are set to ANSI escape sequences if the console supports it, otherwise they are empty strings.
+std::string ConsoleGreen;
+std::string ConsoleYellow;
+std::string ConsoleBlue;
+std::string ConsoleMagenta;
+std::string ConsoleCyan;
+std::string ConsoleWhite;
+std::string ConsoleReset;
 bool UseBluetooth(true);
 std::filesystem::path LogDirectory;	// If this remains empty, log Files are not created.
 std::filesystem::path CacheDirectory;	// If this remains empty, cache Files are not used. Cache Files should greatly speed up startup of the program if logged data runs multiple years over many devices.
@@ -398,9 +433,10 @@ public:
 	double GetPressureMin(void) const { return(0); };	// Fake pressure value to make it easier to use the same code for Ruuvi and Govee data. Ruuvi has a pressure sensor, but Govee does not.
 	double GetPressureMax(void) const { return(0); };	// Fake pressure value to make it easier to use the same code for Ruuvi and Govee data. Ruuvi has a pressure sensor, but Govee does not.
 	int GetBattery(void) const { return(Battery); };
+	int SetBattery(const int newBattery) { int oldBattery = Battery; Battery = newBattery; return(oldBattery); };
 	ThermometerType GetModel(void) const { return(Model); };
 	const std::string GetModelAsString(void) const { return(ThermometerType2String(Model)); };
-	ThermometerType SetModel(const std::string& Name);
+	ThermometerType SetModel(const std::string& Name) { ThermometerType rval = Model; Model = String2ThermometerType(Name); return(rval); };
 	ThermometerType SetModel(const unsigned short* UUID);
 	ThermometerType SetModel(const ThermometerType newModel) { ThermometerType oldModel = Model; Model = newModel; return(oldModel); };
 	enum granularity { minute, day, week, month, year };
@@ -575,12 +611,6 @@ bool Govee_Temp::ReadCache(const std::string& data)
 	ssValue >> Averages;
 	return(rval);
 }
-ThermometerType Govee_Temp::SetModel(const std::string& Name)
-{
-	ThermometerType rval = Model;
-	Model = String2ThermometerType(Name);
-	return(rval);
-}
 ThermometerType Govee_Temp::SetModel(const unsigned short* UUID)
 {
 	ThermometerType rval = Model;
@@ -599,7 +629,6 @@ ThermometerType Govee_Temp::SetModel(const unsigned short* UUID)
 }
 bool Govee_Temp::ReadMSG(const uint16_t Manufacturer, const std::vector<uint8_t>& Data)  // Decode data from the BlueZ DBus interface
 {
-	bool rval = false;
 	if ((Manufacturer == 0xec88) && (Data.size() == 7))// Govee_H5074_xxxx
 	{
 		if (Model == ThermometerType::Unknown)
@@ -617,7 +646,6 @@ bool Govee_Temp::ReadMSG(const uint16_t Manufacturer, const std::vector<uint8_t>
 			Averages = 1;
 		time(&Time);
 		TemperatureMin[0] = TemperatureMax[0] = Temperature[0];	//HACK: make sure that these values are set
-		rval = true;
 	}
 	else if ((Manufacturer == 0xec88) && (Data.size() == 6))// GVH5075_xxxx
 	{
@@ -641,7 +669,6 @@ bool Govee_Temp::ReadMSG(const uint16_t Manufacturer, const std::vector<uint8_t>
 			Averages = 1;
 		time(&Time);
 		TemperatureMin[0] = TemperatureMax[0] = Temperature[0];	//HACK: make sure that these values are set
-		rval = true;
 	}
 	else if ((Manufacturer == 0x0001) && (Data.size() == 6))// GVH5177_xxxx or GVH5174_xxxx or GVH5100_xxxx
 	{
@@ -662,7 +689,6 @@ bool Govee_Temp::ReadMSG(const uint16_t Manufacturer, const std::vector<uint8_t>
 			Averages = 1;
 		time(&Time);
 		TemperatureMin[0] = TemperatureMax[0] = Temperature[0];	//HACK: make sure that these values are set
-		rval = true;
 	}
 	else if ((Manufacturer == 0x0001) && (Data.size() == 8))// GV5111xxxx
 	{
@@ -677,7 +703,6 @@ bool Govee_Temp::ReadMSG(const uint16_t Manufacturer, const std::vector<uint8_t>
 		Averages = 1;
 		time(&Time);
 		TemperatureMin[0] = TemperatureMax[0] = Temperature[0];	//HACK: make sure that these values are set
-		rval = true;
 	}
 	else if ((Manufacturer == 0xec88) && (Data.size() == 9)) // Govee_H5179
 	{
@@ -695,7 +720,6 @@ bool Govee_Temp::ReadMSG(const uint16_t Manufacturer, const std::vector<uint8_t>
 			Averages = 1;
 		time(&Time);
 		TemperatureMin[0] = TemperatureMax[0] = Temperature[0];	//HACK: make sure that these values are set
-		rval = true;
 	}
 	else if (0x004c != Manufacturer) // Ignore 'Apple, Inc.'
 	{
@@ -716,7 +740,6 @@ bool Govee_Temp::ReadMSG(const uint16_t Manufacturer, const std::vector<uint8_t>
 			time(&Time);
 			for (unsigned long index = 0; index < (sizeof(Temperature) / sizeof(Temperature[0])); index++)
 				TemperatureMin[index] = TemperatureMax[index] = Temperature[index];	//HACK: make sure that these values are set
-			rval = IsValid();
 		}
 		else if (Data.size() == 17)	// I'm not checking the Manufacturer data because it appears to be part of the Bluetooth Address on this device
 		{
@@ -755,7 +778,6 @@ bool Govee_Temp::ReadMSG(const uint16_t Manufacturer, const std::vector<uint8_t>
 			time(&Time);
 			for (unsigned long index = 0; index < (sizeof(Temperature) / sizeof(Temperature[0])); index++)
 				TemperatureMin[index] = TemperatureMax[index] = Temperature[index];	//HACK: make sure that these values are set
-			rval = IsValid();
 		}
 		else if (Data.size() == 20)	// I'm not checking the Manufacturer data because it appears to be part of the Bluetooth Address on this device
 		{
@@ -795,11 +817,10 @@ bool Govee_Temp::ReadMSG(const uint16_t Manufacturer, const std::vector<uint8_t>
 				time(&Time);
 				for (unsigned long index = 0; index < (sizeof(Temperature) / sizeof(Temperature[0])); index++)
 					TemperatureMin[index] = TemperatureMax[index] = Temperature[index];	//HACK: make sure that these values are set
-				rval = IsValid();
 			}
 		}
 	}
-	return(rval);
+	return(IsValid());
 }
 void Govee_Temp::SetMinMax(const Govee_Temp& a)
 {
@@ -882,7 +903,7 @@ Govee_Temp& Govee_Temp::operator +=(const Govee_Temp& b)
 	}
 	return(*this);
 }
-class Govee_Device {
+class Govee_Device : public Govee_Temp {
 public:
 	enum class ConnectionState { 
 		Disconnected, 
@@ -899,11 +920,12 @@ public:
 	};
 	Govee_Device() : 
 		State(ConnectionState::Disconnected), 
+		Connectable(false),
 		MACAddress({ 0 }),
 		Name(""), 
 		SerialNumber(0),
 		LastDownload(0),
-		CurrentData() 
+		bdaddr_type(LE_PUBLIC_ADDRESS)
 	{};
 	//Govee_Device(const std::string& data);
 	std::string WriteConsole(void) const;
@@ -911,6 +933,8 @@ public:
 	ConnectionState NextState(void);
 	ConnectionState SetState(ConnectionState value) { auto oldState = State; State = value; return(oldState); }
 	ConnectionState ResetState(void) { auto oldState = State; State = ConnectionState::Disconnected; return(oldState); }
+	bool GetConnectable(void) const { return(Connectable); }
+	bool SetConnectable(bool value) { auto oldValue = Connectable; Connectable = value; return(oldValue); }
 	bool IsEncrypted(void) const { return(bluez_Characteristics.find("00010203-0405-0607-0809-0a0b0c0d2b10") != bluez_Characteristics.end()); }
 	std::string GetFirmwareVersion(void) const { return(FirmwareVersion); }
 	std::string SetFirmwareVersion(const std::string& value) { auto oldValue = FirmwareVersion; FirmwareVersion = value; return(oldValue); }
@@ -924,20 +948,24 @@ public:
 	unsigned short SetSerialNumber(unsigned short value) { auto oldValue = SerialNumber; SerialNumber = value; return(oldValue); }
 	time_t GetLastDownload(void) const { return(LastDownload); }
 	time_t SetLastDownload(time_t value) { auto oldValue = LastDownload; LastDownload = value; return(oldValue); }
+	const Govee_Temp GetLastReading(void) const { return(*this); }
+	Govee_Device& SetLastReading(const Govee_Temp& b) { Govee_Temp::operator=(b); return *this; }
 	std::array<uint8_t, 16> GetSessionKey(void) const { return(SessionKey); }
 	std::array<uint8_t, 16> SetSessionKey(const std::array<uint8_t, 16>& value) { auto oldValue = SessionKey; SessionKey = value; return(oldValue); }
 	std::map<std::string, std::string> bluez_Characteristics;
+	uint8_t GetBDAddrType(void) const { return(bdaddr_type); }
+	uint8_t SetBDAddrType(uint8_t value) { auto oldValue = bdaddr_type; bdaddr_type = value; return(oldValue); }
 protected:
 	std::string Name;
-	Govee_Temp CurrentData;
-private:
 	ConnectionState State;
+	bool Connectable;
 	std::array<uint8_t, 16> SessionKey;
 	std::string FirmwareVersion;
 	std::string HardwareVersion;
 	bdaddr_t MACAddress;
 	unsigned short SerialNumber;
 	time_t LastDownload;
+	uint8_t bdaddr_type;
 };
 Govee_Device::ConnectionState Govee_Device::NextState(void)
 {
@@ -1074,7 +1102,22 @@ bool operator ==(const bdaddr_t& a, const bdaddr_t& b)
 	B = B << 8 | b.b[0];
 	return(A == B);
 }
-/////////////////////////////////////////////////////////////////////////////
+bool operator !=(const bdaddr_t& a, const bdaddr_t& b)
+{
+	unsigned long long A = a.b[5];
+	A = A << 8 | a.b[4];
+	A = A << 8 | a.b[3];
+	A = A << 8 | a.b[2];
+	A = A << 8 | a.b[1];
+	A = A << 8 | a.b[0];
+	unsigned long long B = b.b[5];
+	B = B << 8 | b.b[4];
+	B = B << 8 | b.b[3];
+	B = B << 8 | b.b[2];
+	B = B << 8 | b.b[1];
+	B = B << 8 | b.b[0];
+	return(A != B);
+}/////////////////////////////////////////////////////////////////////////////
 std::string ba2string(const bdaddr_t& TheBlueToothAddress)
 {
 	std::ostringstream oss;
@@ -1109,17 +1152,18 @@ bdaddr_t string2ba(const std::string& TheBlueToothAddressString)
 	return(TheBlueToothAddress);
 }
 /////////////////////////////////////////////////////////////////////////////
-class Ruuvi_Tag {
+class Ruuvi_Temp {
 public:
 	time_t Time;
-	Ruuvi_Tag() : Time(0), Temperature(0x8000), Humidity(0xFFFF), Pressure(0xFFFF), AccelerationX(0x8000), AccelerationY(0x8000), AccelerationZ(0x8000), Battery(0x7FF), TXPower(0x1F), MovementCounter(0xFF), MeasurementSequenceNumber(0xFFFF), BluetoothAddress({ 0 }), Averages(0), TemperatureMin(SHRT_MAX), TemperatureMax(SHRT_MIN), HumidityMin(USHRT_MAX), HumidityMax(0), PressureMin(USHRT_MAX), PressureMax(0), Model(ThermometerType::RUUVI) {};
-	Ruuvi_Tag(const std::string& data);
+	Ruuvi_Temp() : Time(0), Temperature(0x8000), Humidity(0xFFFF), Pressure(0xFFFF), AccelerationX(0x8000), AccelerationY(0x8000), AccelerationZ(0x8000), Battery(0x7FF), TXPower(0x1F), MovementCounter(0xFF), MeasurementSequenceNumber(0xFFFF), BluetoothAddress({ 0 }), Averages(0), TemperatureMin(SHRT_MAX), TemperatureMax(SHRT_MIN), HumidityMin(USHRT_MAX), HumidityMax(0), PressureMin(USHRT_MAX), PressureMax(0), Model(ThermometerType::RUUVI) {};
+	Ruuvi_Temp(const std::string& data);
+	Ruuvi_Temp(const uint8_t data[], const bdaddr_t theBluetoothAddress);
 	std::string WriteTXT(const char seperator = '\t') const;
 	std::string WriteConsole(void) const;
 	std::string WriteCache(void) const;
 	bool ReadCache(const std::string& data);
 	bool ReadMSG(const uint16_t Manufacturer, const std::vector<uint8_t>& Data);
-	void SetMinMax(const Ruuvi_Tag& a);
+	void SetMinMax(const Ruuvi_Temp& a);
 	double GetTemperature(const bool Fahrenheit = false, const int index = 0) const { if (Fahrenheit) return((Temperature * 0.005 * 9.0 / 5.0) + 32.0); return(Temperature * 0.005); };
 	double GetTemperatureMin(const bool Fahrenheit = false, const int index = 0) const { if (Fahrenheit) return(std::min(((Temperature * 0.005 * 9.0 / 5.0) + 32.0), ((TemperatureMin * 0.005 * 9.0 / 5.0) + 32.0))); return(std::min(Temperature * 0.005, TemperatureMin * 0.005)); };
 	double GetTemperatureMax(const bool Fahrenheit = false, const int index = 0) const { if (Fahrenheit) return(std::max(((Temperature * 0.005 * 9.0 / 5.0) + 32.0), ((TemperatureMax * 0.005 * 9.0 / 5.0) + 32.0))); return(std::max(Temperature * 0.005, TemperatureMax * 0.005)); };
@@ -1130,17 +1174,19 @@ public:
 	double GetPressureMin(void) const { return(std::min((Pressure + 50000.0) / 100.0, (PressureMin + 50000.0) / 100.0)); };
 	double GetPressureMax(void) const { return(std::max((Pressure + 50000.0) / 100.0, (PressureMax + 50000.0) / 100.0)); };
 	double GetBattery(void) const { return(double(Battery) / 20.0 ); };
+	double SetBattery(const double newBattery) { unsigned short oldBattery = Battery;  Battery = (newBattery * 20.0); return(double(oldBattery) / 20.0); };
 	double GetTXPower(void) const { return((TXPower * 2) - 40); };
 	double GetAccelerationX(void) const { return(AccelerationX/1000.0); };
 	double GetAccelerationY(void) const { return(AccelerationY/1000.0); };
 	double GetAccelerationZ(void) const { return(AccelerationZ/1000.0); };
 	ThermometerType GetModel(void) const { return(Model); };
+	ThermometerType SetModel(const std::string& Name) { ThermometerType rval = Model; Model = String2ThermometerType(Name); return(rval); };
 	ThermometerType SetModel(const ThermometerType newModel) { ThermometerType oldModel = Model; Model = newModel; return(oldModel); };
 	enum granularity { minute, day, week, month, year };
 	void NormalizeTime(granularity type);
 	granularity GetTimeGranularity(void) const;
 	bool IsValid(void) const { return((Averages > 0)); };
-	Ruuvi_Tag& operator +=(const Ruuvi_Tag& b);
+	Ruuvi_Temp& operator +=(const Ruuvi_Temp& b);
 protected:
 	short Temperature; // Temperature in 0.005 degrees
 	unsigned short Humidity; // Humidity (16bit unsigned) in 0.0025% (0-163.83% range, though realistically 0-100%)
@@ -1163,9 +1209,9 @@ protected:
 	ThermometerType Model;
 	int Averages;
 };
-Ruuvi_Tag::Ruuvi_Tag(const std::string& data)
+Ruuvi_Temp::Ruuvi_Temp(const std::string& data)
 {
-	*this = Ruuvi_Tag();	// Make sure all values are initialized, even if the data is invalid. This allows the IsValid() function to work correctly.
+	*this = Ruuvi_Temp();	// Make sure all values are initialized, even if the data is invalid. This allows the IsValid() function to work correctly.
 	std::istringstream ssValue(data);
 	// erase anything not a digit from the start of the line. nulls are occasionally in the log file when the platform crashed during a write to the logfile.
 	while (!std::isdigit(ssValue.peek()))
@@ -1191,10 +1237,48 @@ Ruuvi_Tag::Ruuvi_Tag(const std::string& data)
 		std::string TheBlueToothAddressString;
 		ssValue >> TheBlueToothAddressString;
 		BluetoothAddress = string2ba(TheBlueToothAddressString);
+		Model = ThermometerType::RUUVI;
 		Averages = 1;
 	}
 }
-std::string Ruuvi_Tag::WriteTXT(const char seperator) const
+Ruuvi_Temp::Ruuvi_Temp(const uint8_t data[11], const bdaddr_t theBluetoothAddress) // This constructor is used to create a Ruuvi_Temp object from logged data received from a Ruuvi sensor in connected state
+{
+	*this = Ruuvi_Temp();	// Make sure all values are initialized, even if the data is invalid. This allows the IsValid() function to work correctly.
+	BluetoothAddress = theBluetoothAddress;
+	Time = time_t((data[3] << 24U) | (data[4] << 16U) | (data[5] << 8U) | (data[6]));
+	switch (data[1])
+	{
+	case 0x30:
+		//ssValue << " (temperature)";
+	{
+		long temp = (data[7] << 24U) | (data[8] << 16U) | (data[9] << 8U) | (data[10]);
+		double tempC = double(temp) / 100.0;
+		Temperature = short(tempC / 0.005);
+		Averages = 1;
+	}
+	break;
+	case 0x31:
+		//ssValue << " (humidity)";
+	{
+		long humidity = (data[7] << 24U) | (data[8] << 16U) | (data[9] << 8U) | (data[10]);
+		double humidityPercent = double(humidity) / 100.0;
+		Humidity = short(humidityPercent / 0.0025);
+		Averages = 1;
+	}
+	break;
+	case 0x32:
+		//ssValue << " (pressure)";
+	{
+		long pressure = (data[7] << 24U) | (data[8] << 16U) | (data[9] << 8U) | (data[10]);
+		double pressureHpa = double(pressure) / 100.0;
+		Pressure = short((pressureHpa * 100)-50000.0);
+		Averages = 1;
+	}
+	break;
+	}
+
+}
+std::string Ruuvi_Temp::WriteTXT(const char seperator) const
 {
 	std::ostringstream ssValue;
 	ssValue << timeToExcelDate(Time);
@@ -1211,24 +1295,35 @@ std::string Ruuvi_Tag::WriteTXT(const char seperator) const
 	ssValue << seperator << ba2string(BluetoothAddress);
 	return(ssValue.str());
 }
-std::string Ruuvi_Tag::WriteConsole(void) const
+std::string Ruuvi_Temp::WriteConsole(void) const
 {
 	std::ostringstream ssValue;
-	ssValue << "(Temp) " << std::setw(4) << std::dec << std::fixed << std::setprecision(1) << GetTemperature() << "\u00B0" << "C";
-	ssValue << " (Humidity) " << std::setw(4) << std::right << std::setprecision(2) << GetHumidity() << std::left << "%";
-	ssValue << " (Pressure) " << std::setw(7) << std::right << std::setprecision(2) << GetPressure() << std::left << " hPa";
-	ssValue << " (Battery) " << std::setw(2) << std::right << std::setprecision(0) << GetBattery() << std::left << "%";
-	ssValue << " (TXPower) " << std::setw(2) << std::right << std::setprecision(0) << GetTXPower() << std::left << " dBm";
-	ssValue << " (AccelerationX) " << std::setw(6) << std::right << std::setprecision(3) << GetAccelerationX() << std::left << " g";
-	ssValue << " (AccelerationY) " << std::setw(6) << std::right << std::setprecision(3) << GetAccelerationY() << std::left << " g";
-	ssValue << " (AccelerationZ) " << std::setw(6) << std::right << std::setprecision(3) << GetAccelerationZ() << std::left << " g";
-	ssValue << " (MovementCounter) " << int(MovementCounter);
-	ssValue << " (MeasurementSequenceNumber) " << MeasurementSequenceNumber;
-	ssValue << " (BluetoothAddress) " << ba2string(BluetoothAddress);
+	if (Temperature != 0x8000)
+		ssValue << "(Temp) " << std::setw(4) << std::dec << std::fixed << std::setprecision(1) << GetTemperature() << "\u00B0" << "C";
+	if (Humidity != 0xFFFF)
+		ssValue << " (Humidity) " << std::setw(4) << std::right << std::setprecision(2) << GetHumidity() << std::left << "%";
+	if (Pressure != 0xFFFF)
+		ssValue << " (Pressure) " << std::setw(7) << std::right << std::setprecision(2) << GetPressure() << std::left << " hPa";
+	if (Battery != 0xFFFF)
+		ssValue << " (Battery) " << std::setw(2) << std::right << std::setprecision(0) << GetBattery() << std::left << "%";
+	if (TXPower != 0x1F)
+		ssValue << " (TXPower) " << std::setw(2) << std::right << std::setprecision(0) << GetTXPower() << std::left << " dBm";
+	if (AccelerationX != 0x8000)
+		ssValue << " (AccelerationX) " << std::setw(6) << std::right << std::setprecision(3) << GetAccelerationX() << std::left << " g";
+	if (AccelerationY != 0x8000)
+		ssValue << " (AccelerationY) " << std::setw(6) << std::right << std::setprecision(3) << GetAccelerationY() << std::left << " g";
+	if (AccelerationZ != 0x8000)
+		ssValue << " (AccelerationZ) " << std::setw(6) << std::right << std::setprecision(3) << GetAccelerationZ() << std::left << " g";
+	if (MovementCounter != 0xFF)
+		ssValue << " (MovementCounter) " << int(MovementCounter);
+	if (MeasurementSequenceNumber != 0xFFFF)
+		ssValue << " (MeasurementSequenceNumber) " << MeasurementSequenceNumber;
+	if (BluetoothAddress != bdaddr_t( { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }))
+		ssValue << " (BluetoothAddress) " << ba2string(BluetoothAddress);
 	ssValue << " (Ruuvi)";
 	return(ssValue.str());
 }
-std::string Ruuvi_Tag::WriteCache(void) const
+std::string Ruuvi_Temp::WriteCache(void) const
 {
 	std::ostringstream ssValue;
 	ssValue << Time;
@@ -1253,7 +1348,7 @@ std::string Ruuvi_Tag::WriteCache(void) const
 	ssValue << "\t" << ThermometerType2String(Model);
 	return(ssValue.str());
 }
-bool Ruuvi_Tag::ReadCache(const std::string& data)
+bool Ruuvi_Temp::ReadCache(const std::string& data)
 {
 	bool rval = false;
 	std::istringstream ssValue(data);
@@ -1282,9 +1377,8 @@ bool Ruuvi_Tag::ReadCache(const std::string& data)
 	Model = String2ThermometerType(TempString);
 	return(rval);
 }
-bool Ruuvi_Tag::ReadMSG(const uint16_t Manufacturer, const std::vector<uint8_t>& Data)  // Decode data from the BlueZ DBus interface
+bool Ruuvi_Temp::ReadMSG(const uint16_t Manufacturer, const std::vector<uint8_t>& Data)  // Decode data from the BlueZ DBus interface
 {
-	bool rval = false;
 	if ((Manufacturer == 0x0499) && (Data[0] == 5)) // Ruuvi Data format 5 (RAWv2)
 	{
 		// [2026-04-15T09:36:03] 46 [DD:4C:E8:7A:11:6E] (Flags) 06 (Manu) 0499:050A514E65C7C10378FE3CFFCCB9760EE1CADD4CE87A116E
@@ -1299,13 +1393,13 @@ bool Ruuvi_Tag::ReadMSG(const uint16_t Manufacturer, const std::vector<uint8_t>&
 		MovementCounter = Data[15];
 		MeasurementSequenceNumber = int(Data[16]) << 8 | int(Data[17]);
 		BluetoothAddress = { Data[23], Data[22], Data[21], Data[20], Data[19], Data[18] };
+		Model = ThermometerType::RUUVI;
 		Averages = 1;
 		time(&Time);
-		rval = true;
 	}
-	return(rval);
+	return(IsValid());
 }
-void Ruuvi_Tag::SetMinMax(const Ruuvi_Tag& a)
+void Ruuvi_Temp::SetMinMax(const Ruuvi_Temp& a)
 {
 	TemperatureMin = TemperatureMin < Temperature ? TemperatureMin : Temperature;
 	TemperatureMax = TemperatureMax > Temperature ? TemperatureMax : Temperature;
@@ -1320,7 +1414,7 @@ void Ruuvi_Tag::SetMinMax(const Ruuvi_Tag& a)
 	PressureMin = PressureMin < a.PressureMin ? PressureMin : a.PressureMin;
 	PressureMax = PressureMax > a.PressureMax ? PressureMax : a.PressureMax;
 }
-void Ruuvi_Tag::NormalizeTime(granularity type)
+void Ruuvi_Temp::NormalizeTime(granularity type)
 {
 	if (type == day)
 		Time = (Time / DAY_SAMPLE) * DAY_SAMPLE;
@@ -1349,7 +1443,7 @@ void Ruuvi_Tag::NormalizeTime(granularity type)
 		}
 	}
 }
-Ruuvi_Tag::granularity Ruuvi_Tag::GetTimeGranularity(void) const
+Ruuvi_Temp::granularity Ruuvi_Temp::GetTimeGranularity(void) const
 {
 	granularity rval = granularity::day;
 	struct tm UTC;
@@ -1365,7 +1459,7 @@ Ruuvi_Tag::granularity Ruuvi_Tag::GetTimeGranularity(void) const
 	}
 	return(rval);
 }
-Ruuvi_Tag& Ruuvi_Tag::operator +=(const Ruuvi_Tag& b)
+Ruuvi_Temp& Ruuvi_Temp::operator +=(const Ruuvi_Temp& b)
 {
 	if (!IsValid() && b.IsValid())	// If "this" is not valid but "b" is valid, then copy "b" to "this". This allows the use of the += operator to initialize an object with the first value, and then average in subsequent values.
 	{
@@ -1374,49 +1468,208 @@ Ruuvi_Tag& Ruuvi_Tag::operator +=(const Ruuvi_Tag& b)
 	else if (b.IsValid())
 	{
 		Time = std::max(Time, b.Time); // Use the maximum time (newest time)
-		Temperature = ((Temperature * Averages) + (b.Temperature * b.Averages)) / (Averages + b.Averages);
+		if (Temperature == 0x8000)
+			Temperature = b.Temperature;
+		else if (b.Temperature != 0x8000)
+			Temperature = ((Temperature * Averages) + (b.Temperature * b.Averages)) / (Averages + b.Averages);
 		TemperatureMin = std::min(std::min(Temperature, TemperatureMin), b.TemperatureMin);
 		TemperatureMax = std::max(std::max(Temperature, TemperatureMax), b.TemperatureMax);
-		Humidity = ((Humidity * Averages) + (b.Humidity * b.Averages)) / (Averages + b.Averages);
+		if (Humidity == 0xFFFF)
+			Humidity = b.Humidity;
+		else if (b.Humidity != 0xFFFF)
+			Humidity = ((Humidity * Averages) + (b.Humidity * b.Averages)) / (Averages + b.Averages);
 		HumidityMin = std::min(std::min(Humidity, HumidityMin), b.HumidityMin);
 		HumidityMax = std::max(std::max(Humidity, HumidityMax), b.HumidityMax);
-		Pressure = ((Pressure * Averages) + (b.Pressure * b.Averages)) / (Averages + b.Averages);
+		if (Pressure == 0xFFFFFFFF)
+			Pressure = b.Pressure;
+		else if (b.Pressure != 0xFFFFFFFF)
+			Pressure = ((Pressure * Averages) + (b.Pressure * b.Averages)) / (Averages + b.Averages);
 		PressureMin = std::min(std::min(Pressure, PressureMin), b.PressureMin);
 		PressureMax = std::max(std::max(Pressure, PressureMax), b.PressureMax);
-		AccelerationX = ((AccelerationX * Averages) + (b.AccelerationX * b.Averages)) / (Averages + b.Averages);
-		AccelerationY = ((AccelerationY * Averages) + (b.AccelerationY * b.Averages)) / (Averages + b.Averages);
-		AccelerationZ = ((AccelerationZ * Averages) + (b.AccelerationZ * b.Averages)) / (Averages + b.Averages);
-		Battery = std::min(Battery, b.Battery);
-		TXPower = std::min(TXPower, b.TXPower);
-		MovementCounter = std::max(MovementCounter, b.MovementCounter);
-		MeasurementSequenceNumber = std::max(MeasurementSequenceNumber, b.MeasurementSequenceNumber);
-			BluetoothAddress = b.BluetoothAddress; // This is important in case "a" was initialized but not valid
+		if (AccelerationX == 0x8000)
+			AccelerationX = b.AccelerationX;
+		else if (b.AccelerationX != 0x8000)
+			AccelerationX = ((AccelerationX * Averages) + (b.AccelerationX * b.Averages)) / (Averages + b.Averages);
+		if (AccelerationY == 0x8000)
+			AccelerationY = b.AccelerationY;
+		else if (b.AccelerationY != 0x8000)
+			AccelerationY = ((AccelerationY * Averages) + (b.AccelerationY * b.Averages)) / (Averages + b.Averages);
+		if (AccelerationZ == 0x8000)
+			AccelerationZ = b.AccelerationZ;
+		else if (b.AccelerationZ != 0x8000)
+			AccelerationZ = ((AccelerationZ * Averages) + (b.AccelerationZ * b.Averages)) / (Averages + b.Averages);
+		if (Battery == 0xFFFF)
+			Battery = b.Battery;
+		else if (b.Battery != 0xFFFF)
+			Battery = std::min(Battery, b.Battery);
+		if (TXPower == 0x1F)
+			TXPower = b.TXPower;
+		else if (b.TXPower != 0x1F)
+			TXPower = std::min(TXPower, b.TXPower);
+		if (MovementCounter == 0xFF)
+			MovementCounter = b.MovementCounter;
+		else if (b.MovementCounter != 0xFF)
+			MovementCounter = std::max(MovementCounter, b.MovementCounter);
+		if (MeasurementSequenceNumber == 0xFFFF)
+			MeasurementSequenceNumber = b.MeasurementSequenceNumber;
+		else if (b.MeasurementSequenceNumber != 0xFFFF)
+			MeasurementSequenceNumber = std::max(MeasurementSequenceNumber, b.MeasurementSequenceNumber);
+		if (BluetoothAddress == bdaddr_t{}) // This is important in case "a" was initialized but not valid
+			BluetoothAddress = b.BluetoothAddress;
 		Averages += b.Averages; // existing average + new average
 	}
 	return(*this);
 }
+class Ruuvi_Device : public Ruuvi_Temp {
+public:
+	enum class ConnectionState {
+		Disconnected,
+		StartConnect, Connecting,
+		//Connected,
+		StartNotify, Notifying,
+		//Notified,
+		StartDownloading, Downloading,
+		Disconnect
+	};
+	Ruuvi_Device() :
+		State(ConnectionState::Disconnected),
+		Connectable(false),
+		MACAddress({ 0 }),
+		SerialNumber(0),
+		LastDownload(0),
+		bdaddr_type(LE_PUBLIC_ADDRESS)
+	{};
+	ConnectionState GetState(void) const { return(State); }
+	ConnectionState NextState(void);
+	ConnectionState SetState(ConnectionState value) { auto oldState = State; State = value; return(oldState); }
+	ConnectionState ResetState(void) { auto oldState = State; State = ConnectionState::Disconnected; return(oldState); }
+	bool GetConnectable(void) const { return(Connectable); }
+	bool SetConnectable(bool value) { auto oldValue = Connectable; Connectable = value; return(oldValue); }
+	time_t GetLastDownload(void) const { return(LastDownload); }
+	time_t SetLastDownload(time_t value) { auto oldValue = LastDownload; LastDownload = value; return(oldValue); }
+	std::string GetFirmwareVersion(void) const { return(FirmwareVersion); }
+	std::string SetFirmwareVersion(const std::string& value) { auto oldValue = FirmwareVersion; FirmwareVersion = value; return(oldValue); }
+	std::string GetHardwareVersion(void) const { return(HardwareVersion); }
+	std::string SetHardwareVersion(const std::string& value) { auto oldValue = HardwareVersion; HardwareVersion = value; return(oldValue); }
+	bdaddr_t GetMACAddress(void) const { return(BluetoothAddress); }
+	bdaddr_t SetMACAddress(const bdaddr_t& value) { auto oldValue = BluetoothAddress; BluetoothAddress = value; return(oldValue); }
+	unsigned short GetSerialNumber(void) const { return(SerialNumber); }
+	unsigned short SetSerialNumber(unsigned short value) { auto oldValue = SerialNumber; SerialNumber = value; return(oldValue); }
+	const Ruuvi_Temp GetLastReading(void) const { return(*this); }
+	Ruuvi_Device& SetLastReading(const Ruuvi_Temp& b) { Ruuvi_Temp::operator=(b); return *this; }
+	std::map<std::string, std::string> bluez_Characteristics;
+	uint8_t GetBDAddrType(void) const { return(bdaddr_type); }
+	uint8_t SetBDAddrType(uint8_t value) { auto oldValue = bdaddr_type; bdaddr_type = value; return(oldValue); }
+private:
+	ConnectionState State;
+	bool Connectable;
+	std::string FirmwareVersion;
+	std::string HardwareVersion;
+	bdaddr_t MACAddress;
+	unsigned short SerialNumber;
+	time_t LastDownload;
+	uint8_t bdaddr_type;
+};
+Ruuvi_Device::ConnectionState Ruuvi_Device::NextState(void)
+{
+	ConnectionState oldState = State;
+	switch (State)
+	{
+	case ConnectionState::Disconnected:
+		State = ConnectionState::StartConnect;
+		break;
+	case ConnectionState::StartConnect:
+		State = ConnectionState::Connecting;
+		break;
+	case ConnectionState::Connecting:
+		State = ConnectionState::StartNotify;
+		break;
+	case ConnectionState::StartNotify:
+		State = ConnectionState::Notifying;
+		break;
+	case ConnectionState::Notifying:
+		State = ConnectionState::StartDownloading;
+		break;
+	case ConnectionState::StartDownloading:
+		State = ConnectionState::Downloading;
+		break;
+	case ConnectionState::Downloading:
+		State = ConnectionState::Disconnect;
+		break;
+	default:
+		State = ConnectionState::Disconnected;
+		break;
+	}
+	return(oldState);
+}
 /////////////////////////////////////////////////////////////////////////////
+std::string Nordic2Console(const uint8_t Data[11])
+{
+	std::ostringstream ssValue;
+	for (auto index = 0; index < 3; index++)
+		switch (Data[index])
+		{
+		case 0x30:
+			ssValue << " (temp)";
+			break;
+		case 0x31:
+			ssValue << " (humi)";
+			break;
+		case 0x32:
+			ssValue << " (pres)";
+			break;
+		case 0x3A:
+			ssValue << " (all)";
+			break;
+		case 0x10:
+			ssValue << " (RX)";
+			break;
+		case 0x11:
+			ssValue << " (TX)";
+			break;
+		default:
+			ssValue << " (Unknown)";
+		}
+	if (Data[2] == 0x11)
+	{
+		ssValue << " " << timeToISO8601(time_t((Data[7] << 24U) | (Data[8] << 16U) | (Data[9] << 8U) | (Data[10])));
+		ssValue << " " << timeToISO8601(time_t((Data[3] << 24U) | (Data[4] << 16U) | (Data[5] << 8U) | (Data[6])));
+	}
+	else if (Data[3] == 0xFF &&
+		Data[4] == 0xFF &&
+		Data[5] == 0xFF &&
+		Data[6] == 0xFF &&
+		Data[7] == 0xFF &&
+		Data[8] == 0xFF &&
+		Data[9] == 0xFF &&
+		Data[10] == 0xFF)
+	{ 
+		ssValue << " (No more logs)";
+	}
+	return(ssValue.str());	
+}
+/////////////////////////////////////////////////////////////////////////////
+std::map<bdaddr_t, ThermometerType> AllThermometers;
 std::map<bdaddr_t, std::queue<Govee_Temp>> GoveeTemperatures;
-std::map<bdaddr_t, ThermometerType> GoveeThermometers;
-std::map<bdaddr_t, Govee_Temp> GoveeLastReading;
-std::map<bdaddr_t, std::queue<Ruuvi_Tag>> RuuviTags;
+std::map<bdaddr_t, std::queue<Ruuvi_Temp>> RuuviTemperatures;
 std::map<bdaddr_t, Govee_Device> GoveeDevices;
+std::map<bdaddr_t, Ruuvi_Device> RuuviDevices;
 /////////////////////////////////////////////////////////////////////////////
 volatile bool bRun = true; // This is declared volatile so that the compiler won't optimized it out of loops later in the code
 void SignalHandlerSIGINT(int signal)
 {
 	bRun = false;
-	std::cerr << "***************** SIGINT: Caught Ctrl-C, finishing loop and quitting. *****************" << std::endl;
+	std::cerr << ConsoleYellow << "***************** SIGINT: Caught Ctrl-C, finishing loop and quitting. *****************" << ConsoleReset << std::endl;
 }
 void SignalHandlerSIGHUP(int signal)
 {
 	bRun = false;
-	std::cerr << "***************** SIGHUP: Caught HangUp, finishing loop and quitting. *****************" << std::endl;
+	std::cerr << ConsoleYellow << "***************** SIGHUP: Caught HangUp, finishing loop and quitting. *****************" << ConsoleReset << std::endl;
 }
 void SignalHandlerSIGALRM(int signal)
 {
 	if (ConsoleVerbosity > 0)
-		std::cout << "[" << getTimeISO8601(true) << "] ***************** SIGALRM: Caught Alarm. *****************" << std::endl;
+		std::cout << ConsoleYellow << "[" << getTimeISO8601(true) << "] ***************** SIGALRM: Caught Alarm. *****************" << ConsoleReset << std::endl;
 }
 /////////////////////////////////////////////////////////////////////////////
 bool ValidateDirectory(const std::filesystem::path& DirectoryName, const bool bWriteable = true)
@@ -1507,9 +1760,9 @@ std::filesystem::path GenerateLogFileName(const bdaddr_t &a, const ThermometerTy
 	std::filesystem::path NewFormatFileName(LogDirectory / OutputFilename.str());
 	return(NewFormatFileName);
 }
-void GeneratePersistenceFile(std::map<bdaddr_t, ThermometerType> & ThermometerTypes, std::map<bdaddr_t, Govee_Device> & GoveeDevices, const std::filesystem::path& PersistenceFileName = "gvh-thermometer-types.txt")
+void GeneratePersistenceFile(std::map<bdaddr_t, ThermometerType> & ThermometerTypes, std::map<bdaddr_t, Govee_Device> & GoveeDevices, std::map<bdaddr_t, Ruuvi_Device> & RuuviDevices, const std::filesystem::path& PersistenceFileName = "gvh-thermometer-types.txt")
 {
-	if (!GoveeDevices.empty())
+	if (!ThermometerTypes.empty())
 	{
 		if (ConsoleVerbosity > 1)
 			for (auto const& [TheAddress, TheType] : ThermometerTypes)
@@ -1525,12 +1778,25 @@ void GeneratePersistenceFile(std::map<bdaddr_t, ThermometerType> & ThermometerTy
 					if (search->second.GetSerialNumber() != 0)
 						std::cout << " SN:" << std::dec << search->second.GetSerialNumber();
 				}
+				else if (auto search = RuuviDevices.find(TheAddress); search != RuuviDevices.end())
+				{
+					std::cout << " " << timeToISO8601(search->second.GetLastDownload());
+					if (!search->second.GetHardwareVersion().empty())
+						std::cout << " HW:" << search->second.GetHardwareVersion();
+					if (!search->second.GetFirmwareVersion().empty())
+						std::cout << " FW:" << search->second.GetFirmwareVersion();
+					if (search->second.GetSerialNumber() != 0)
+						std::cout << " SN:" << std::dec << search->second.GetSerialNumber();
+				}
 				std::cout << std::endl;
 			}
 		// If PersistenceData has updated information, write new data to file
 		std::filesystem::path filename(LogDirectory / PersistenceFileName);
 		time_t MostRecentDownload(0);
 		for (auto const& [TheAddress, TheDevice] : GoveeDevices)
+			if (MostRecentDownload < TheDevice.GetLastDownload())
+				MostRecentDownload = TheDevice.GetLastDownload();
+		for (auto const& [TheAddress, TheDevice] : RuuviDevices)
 			if (MostRecentDownload < TheDevice.GetLastDownload())
 				MostRecentDownload = TheDevice.GetLastDownload();
 #ifdef LIMIT_WRITES_TO_PERSISTENCE_DATA_FILE
@@ -1563,6 +1829,17 @@ void GeneratePersistenceFile(std::map<bdaddr_t, ThermometerType> & ThermometerTy
 						if (search->second.GetSerialNumber() != 0)
 							PersistenceFile << "\tSN:" << std::dec << search->second.GetSerialNumber();
 					}
+					else if (auto search = RuuviDevices.find(TheAddress); search != RuuviDevices.end())
+					{
+						if (0 != search->second.GetLastDownload())
+							PersistenceFile << "\t" << timeToISO8601(search->second.GetLastDownload());
+						if (!search->second.GetHardwareVersion().empty())
+							PersistenceFile << "\tHW:" << search->second.GetHardwareVersion();
+						if (!search->second.GetFirmwareVersion().empty())
+							PersistenceFile << "\tFW:" << search->second.GetFirmwareVersion();
+						if (search->second.GetSerialNumber() != 0)
+							PersistenceFile << "\tSN:" << std::dec << search->second.GetSerialNumber();
+					}
 					PersistenceFile << std::endl;
 				}
 				PersistenceFile.close();
@@ -1576,7 +1853,7 @@ void GeneratePersistenceFile(std::map<bdaddr_t, ThermometerType> & ThermometerTy
 		}
 	}
 }
-void ReadPersistenceFile(std::map<bdaddr_t, ThermometerType>& ThermometerTypes, std::map<bdaddr_t, Govee_Device>& GoveeDevices, const std::filesystem::path& PersistenceFileName = "gvh-thermometer-types.txt")
+void ReadPersistenceFile(std::map<bdaddr_t, ThermometerType>& ThermometerTypes, std::map<bdaddr_t, Govee_Device>& GoveeDevices, std::map<bdaddr_t, Ruuvi_Device>& RuuviDevices, const std::filesystem::path& PersistenceFileName = "gvh-thermometer-types.txt")
 {
 	if (!CacheDirectory.empty()) // 2025-04-22 This is deprecated, but kept around to import an old file first if upgrading. 
 	{
@@ -1672,36 +1949,37 @@ void ReadPersistenceFile(std::map<bdaddr_t, ThermometerType>& ThermometerTypes, 
 					
 					if (TheLineElements.size() > 1)
 					{
-						ThermometerTypes.insert_or_assign(TheBlueToothAddress, String2ThermometerType(TheLineElements[1]));
+						ThermometerTypes[TheBlueToothAddress] = String2ThermometerType(TheLineElements[1]);
 						if (TheLineElements.size() > 2)
 						{
-							auto CurrentDeviceMap = GoveeDevices.find(TheBlueToothAddress);
-							if (CurrentDeviceMap == GoveeDevices.end())
+							if (ThermometerTypes[TheBlueToothAddress] == ThermometerType::RUUVI)
 							{
-								Govee_Device newdevice;
-								newdevice.SetMACAddress(TheBlueToothAddress);
-								GoveeDevices.insert(std::make_pair(TheBlueToothAddress, newdevice));
-								CurrentDeviceMap = GoveeDevices.find(TheBlueToothAddress);
+								RuuviDevices[TheBlueToothAddress].SetMACAddress(TheBlueToothAddress);
+								RuuviDevices[TheBlueToothAddress].SetLastDownload(ISO8601totime(TheLineElements[2]));
 							}
-							CurrentDeviceMap->second.SetLastDownload(ISO8601totime(TheLineElements[2]));
-							if (TheLineElements.size() > 3)
-								if (TheLineElements[3].substr(0, 3) == "HW:")
-								{
-									TheLineElements[3].erase(0, 3);
-									CurrentDeviceMap->second.SetHardwareVersion(TheLineElements[3]);
-								}
-							if (TheLineElements.size() > 4)
-								if (TheLineElements[4].substr(0, 3) == "FW:")
-								{
-									TheLineElements[4].erase(0, 3);
-									CurrentDeviceMap->second.SetFirmwareVersion(TheLineElements[4]);
-								}
-							if (TheLineElements.size() > 5)
-								if (TheLineElements[5].substr(0, 3) == "SN:")
-								{
-									TheLineElements[5].erase(0, 3);
-									CurrentDeviceMap->second.SetSerialNumber(std::stoi(TheLineElements[5]));
-								}
+							else
+							{
+								GoveeDevices[TheBlueToothAddress].SetMACAddress(TheBlueToothAddress);
+								GoveeDevices[TheBlueToothAddress].SetLastDownload(ISO8601totime(TheLineElements[2]));
+								if (TheLineElements.size() > 3)
+									if (TheLineElements[3].substr(0, 3) == "HW:")
+									{
+										TheLineElements[3].erase(0, 3);
+										GoveeDevices[TheBlueToothAddress].SetHardwareVersion(TheLineElements[3]);
+									}
+								if (TheLineElements.size() > 4)
+									if (TheLineElements[4].substr(0, 3) == "FW:")
+									{
+										TheLineElements[4].erase(0, 3);
+										GoveeDevices[TheBlueToothAddress].SetFirmwareVersion(TheLineElements[4]);
+									}
+								if (TheLineElements.size() > 5)
+									if (TheLineElements[5].substr(0, 3) == "SN:")
+									{
+										TheLineElements[5].erase(0, 3);
+										GoveeDevices[TheBlueToothAddress].SetSerialNumber(std::stoi(TheLineElements[5]));
+									}
+							}
 						}
 					}
 				}
@@ -1826,8 +2104,8 @@ void GetMRTGOutput(const std::string& TheBlueToothAddressString, const int Minut
 }
 /////////////////////////////////////////////////////////////////////////////
 std::map<bdaddr_t, std::vector<Govee_Temp>> GoveeMRTGLogs; // memory map of BT addresses and vector structure similar to MRTG Log Files
-std::map<bdaddr_t, std::string> GoveeBluetoothTitles;
-std::map<bdaddr_t, std::vector<Ruuvi_Tag>> RuuviMRTGLogs; // memory map of BT addresses and vector structure similar to MRTG Log Files
+std::map<bdaddr_t, std::string> AllBluetoothTitles;
+std::map<bdaddr_t, std::vector<Ruuvi_Temp>> RuuviMRTGLogs; // memory map of BT addresses and vector structure similar to MRTG Log Files
 /////////////////////////////////////////////////////////////////////////////
 std::filesystem::path GenerateCacheFileName(const bdaddr_t& TheBlueToothAddress, const ThermometerType TheThermometerType = ThermometerType::Unknown)
 {
@@ -1926,8 +2204,8 @@ void ReadCacheDirectory(void)
 								if (std::regex_match(files.begin()->filename().string(), GoveeCacheFileRegex))
 								{
 									ThermometerType CacheThermometerType = ThermometerType::Unknown;
-									auto foo = GoveeThermometers.find(TheBlueToothAddress);
-									if (foo != GoveeThermometers.end())
+									auto foo = AllThermometers.find(TheBlueToothAddress);
+									if (foo != AllThermometers.end())
 										CacheThermometerType = foo->second;
 									std::vector<Govee_Temp> FakeMRTGFile;
 									FakeMRTGFile.reserve(2 + DAY_COUNT + WEEK_COUNT + MONTH_COUNT + YEAR_COUNT); // this might speed things up slightly
@@ -1944,16 +2222,16 @@ void ReadCacheDirectory(void)
 								}
 								else if (std::regex_match(files.begin()->filename().string(), RuuviCacheFileRegex))
 								{
-									std::vector<Ruuvi_Tag> FakeMRTGFile;
+									std::vector<Ruuvi_Temp> FakeMRTGFile;
 									FakeMRTGFile.reserve(2 + DAY_COUNT + WEEK_COUNT + MONTH_COUNT + YEAR_COUNT); // this might speed things up slightly
 									while (std::getline(TheFile, TheLine))
 									{
-										Ruuvi_Tag TheValue;
+										Ruuvi_Temp TheValue;
 										TheValue.ReadCache(TheLine);
 										FakeMRTGFile.push_back(TheValue);
 									}
 									if (FakeMRTGFile.size() == (2 + DAY_COUNT + WEEK_COUNT + MONTH_COUNT + YEAR_COUNT)) // simple check to see if we are the right size
-										RuuviMRTGLogs.insert(std::pair<bdaddr_t, std::vector<Ruuvi_Tag>>(TheBlueToothAddress, FakeMRTGFile));
+										RuuviMRTGLogs.insert(std::pair<bdaddr_t, std::vector<Ruuvi_Temp>>(TheBlueToothAddress, FakeMRTGFile));
 								}
 							}
 						}
@@ -2580,8 +2858,8 @@ void ReadLoggedData(const std::filesystem::path& filename)
 			if (TheFile.is_open())
 			{
 				ThermometerType CacheThermometerType = ThermometerType::Unknown;
-				auto foo = GoveeThermometers.find(TheBlueToothAddress);
-				if (foo != GoveeThermometers.end())
+				auto foo = AllThermometers.find(TheBlueToothAddress);
+				if (foo != AllThermometers.end())
 					CacheThermometerType = foo->second;
 
 				std::vector<std::string> SortableFile;
@@ -2604,7 +2882,7 @@ void ReadLoggedData(const std::filesystem::path& filename)
 				else if (std::regex_match(filename.filename().string(), RuuviFileRegex))
 					for (auto const& SortedLine : SortableFile)
 					{
-						Ruuvi_Tag TheValue(SortedLine);
+						Ruuvi_Temp TheValue(SortedLine);
 						if (TheValue.IsValid())
 							UpdateMRTGData(TheBlueToothAddress, TheValue, RuuviMRTGLogs);
 					}
@@ -2681,7 +2959,7 @@ bool ReadTitleMap(const std::filesystem::path& TitleMapFilename)
 						auto i = TheLine.find_first_of(delimiters);		// Find first delimiter
 						i = TheLine.find_first_not_of(delimiters, i);	// Move past consecutive delimiters
 						std::string theTitle = (i == std::string::npos) ? "" : TheLine.substr(i);
-						GoveeBluetoothTitles.insert(std::make_pair(TheBlueToothAddress, theTitle));
+						AllBluetoothTitles.insert(std::make_pair(TheBlueToothAddress, theTitle));
 					}
 				}
 				TheFile.close();
@@ -2703,13 +2981,13 @@ template <typename T> void WriteAllSVG(const std::map<bdaddr_t, std::vector<T>>&
 			ThermometerType CacheThermometerType = MRTG.front().GetModel();
 			if (CacheThermometerType == ThermometerType::Unknown)
 			{
-				auto foo = GoveeThermometers.find(TheAddress);
-				if (foo != GoveeThermometers.end())
+				auto foo = AllThermometers.find(TheAddress);
+				if (foo != AllThermometers.end())
 					CacheThermometerType = foo->second;
 			}
 			std::string ssTitle(btAddress + " " + ThermometerType2String(CacheThermometerType)); // default title
-			if (GoveeBluetoothTitles.find(TheAddress) != GoveeBluetoothTitles.end())
-				ssTitle = GoveeBluetoothTitles.find(TheAddress)->second;
+			if (AllBluetoothTitles.find(TheAddress) != AllBluetoothTitles.end())
+				ssTitle = AllBluetoothTitles.find(TheAddress)->second;
 			std::filesystem::path OutputPath;
 			std::ostringstream OutputFilename;
 			OutputFilename.str("");
@@ -2854,6 +3132,7 @@ const char* addr_type_name(const int dst_type)
 #define ATT_CID 4
 typedef struct __attribute__((__packed__)) { uint8_t opcode; uint16_t starting_handle; uint16_t ending_handle; uint16_t UUID; } GATT_DeclarationPacket;
 typedef struct __attribute__((__packed__)) { uint8_t opcode; uint16_t handle; uint8_t buf[20]; } GATT_DataPacket;
+typedef struct __attribute__((__packed__)) { uint8_t opcode; uint16_t handle; } GATT_ReadPacket;
 class BlueToothServiceCharacteristic { public: uint16_t starting_handle; uint8_t properties; uint16_t ending_handle; bt_uuid_t theUUID; };
 class BlueToothService { public: bt_uuid_t theUUID; uint16_t starting_handle; uint16_t ending_handle; std::vector<BlueToothServiceCharacteristic> characteristics; };
 const int bt_TimeOut = 1000;
@@ -2943,6 +3222,9 @@ std::string bt_UUID_2_String(const bt_uuid_t* uuid)
 		case 0x2A05:
 			ss << " (Service Changed)";
 			break;
+		case 0x2A27:
+			ss << " (Hardware Revision String)";
+			break;
 		case 0x2A29:
 			ss << " (Manufacturer Name String)";
 			break;
@@ -2960,6 +3242,9 @@ std::string bt_UUID_2_String(const bt_uuid_t* uuid)
 			break;
 		case 0x2A50:
 			ss << " (PnP ID)";
+			break;
+		case 0x2AA6:
+			ss << " (Central Address Resolution)";
 			break;
 		case 0x2AC9:
 			ss << " (Resolvable Private Address Only)";
@@ -3095,12 +3380,12 @@ int bt_LEScan(int BlueToothDevice_Handle, const bool enable, const std::set<bdad
 	static std::vector<std::pair<uint16_t, uint16_t>> ScanParameterList;	// Pair corresponding to ScanInterval and ScanWindow
 	if (ScanParameterList.empty())
 	{
+		ScanParameterList.push_back(std::make_pair(64, 48));	// ScanInterval = 64 (40 msec) ScanWindow = 48 (30 msec) (how long to scan) (Apple Reccommended)
+		ScanParameterList.push_back(std::make_pair(96, 48));	// ScanInterval = 96 (60 msec) ScanWindow = 48 (30 msec) (how long to scan)
 		ScanParameterList.push_back(std::make_pair(18, 18));	// ScanInterval = Scanwindow = 18 (11.25 msec) (how long to scan)
 		//ScanParameterList.push_back(std::make_pair(8000, 800)); // ScanInterval = 8000 (5000 msec) ScanWindow = 800 (500 msec) (how long to scan)
 		//ScanParameterList.push_back(std::make_pair(8000, 8000));// ScanInterval = 8000 (5000 msec) ScanWindow = 8000 (5000 msec) (how long to scan)
 		//ScanParameterList.push_back(std::make_pair(8000, 3200));// ScanInterval = 8000 (5000 msec) ScanWindow = 3200 (2000 msec) (how long to scan)
-		ScanParameterList.push_back(std::make_pair(64, 48));	// ScanInterval = 64 (40 msec) ScanWindow = 48 (30 msec) (how long to scan)
-		ScanParameterList.push_back(std::make_pair(96, 48));	// ScanInterval = 96 (60 msec) ScanWindow = 48 (30 msec) (how long to scan)
 	}
 	const uint8_t bt_ScanFilterDuplicates(0x00);	// Set this once, to make sure I'm consistent through the file.
 	// https://development.libelium.com/ble-networking-guide/scanning-ble-devices
@@ -3124,14 +3409,14 @@ int bt_LEScan(int BlueToothDevice_Handle, const bool enable, const std::set<bdad
 		if (!BT_WhiteList.empty())
 		{
 			const bdaddr_t TestAddress = { 0xff, 0xff, 0xff, 0xff, 0xff, 0xff }; // BDADDR_ALL;
-			if (TestAddress == *BT_WhiteList.begin()) // if first element in whitelist is FFFFFFFFFF
+			if (TestAddress == *BT_WhiteList.begin()) // if first element in whitelist is FF:FF:FF:FF:FF:FF
 			{
 				if (ConsoleVerbosity > 0)
 					std::cout << "[" << getTimeISO8601(true) << "] BlueTooth Address Filter:";
 				else
 					if (difftime(TimeNow, LastScanEnableMessage) > (60 * 5)) // Reduce Spamming Syslog
 						std::cerr << "BlueTooth Address Filter:";
-				for (auto& iter : GoveeMRTGLogs)
+				for (auto& iter : AllThermometers)
 				{
 					const bdaddr_t FilterAddress(iter.first);
 					bool bRandomAddress = (FilterAddress.b[5] >> 4 == 0xC || FilterAddress.b[5] >> 4 == 0xD); // If the two most significant bits of the address are set to 1, it is defined as a Random Static Address
@@ -3172,7 +3457,7 @@ int bt_LEScan(int BlueToothDevice_Handle, const bool enable, const std::set<bdad
 			// If the standard scan parameters commands fails, try the extended command.
 			btRVal = hci_le_set_ext_scan_parameters(BlueToothDevice_Handle, bt_ScanType, htobs(bt_ScanInterval), htobs(bt_ScanWindow), LE_RANDOM_ADDRESS, bt_ScanFilterPolicy, bt_TimeOut);
 		if (btRVal < 0)
-			std::cerr << "[                   ] Error: Failed to set scan parameters: " << strerror(errno) << std::endl;
+			std::cerr << "[                   ] " << ConsoleRed << "Error: Failed to set scan parameters: " << strerror(errno) << ConsoleReset << std::endl;
 		else
 		{
 			btRVal = hci_le_set_scan_enable(BlueToothDevice_Handle, 0x01, bt_ScanFilterDuplicates, bt_TimeOut);
@@ -3181,7 +3466,7 @@ int bt_LEScan(int BlueToothDevice_Handle, const bool enable, const std::set<bdad
 				btRVal = hci_le_set_ext_scan_enable(BlueToothDevice_Handle, 0x01, bt_ScanFilterDuplicates, bt_TimeOut);
 			if (btRVal < 0)
 			{
-				std::cerr << "[                   ] Error: Failed to enable scan: " << strerror(errno) << " (" << errno << ")" << std::endl;
+				std::cerr << "[                   ] " << ConsoleRed << "Error: Failed to enable scan: " << strerror(errno) << " (" << errno << ")" << ConsoleReset << std::endl;
 				if (errno == EPERM)
 				{
 					std::cerr << "**********************************************************" << std::endl;
@@ -3258,14 +3543,14 @@ void bt_ListDevices(void)
 	else
 		std::cerr << ssOutput.str();
 }
-unsigned char BlueZ_HCI_GATT_EnableNotification(const bdaddr_t& GoveeBTAddress, const uint16_t handle, int l2cap_socket)
+unsigned char BlueZ_HCI_GATT_EnableNotification(const bdaddr_t& TheBTAddress, const uint16_t handle, int l2cap_socket)
 {
 	unsigned char buf[HCI_MAX_EVENT_SIZE] = { 0 };
 	struct __attribute__((__packed__)) { uint8_t opcode; uint16_t handle; uint8_t buf[2]; } pkt = { BT_ATT_OP_WRITE_REQ, handle,{ 0x01 ,0x00 } };
 	pkt.handle++;
 	if (ConsoleVerbosity > 1)
 	{
-		std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(GoveeBTAddress) << "] ==> BT_ATT_OP_WRITE_REQ Handle: ";
+		std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] ==> BT_ATT_OP_WRITE_REQ Handle: ";
 		std::cout << std::hex << std::setfill('0') << std::setw(4) << pkt.handle << " Value: ";
 		for (auto& iterator : pkt.buf)
 			std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(iterator);
@@ -3283,14 +3568,14 @@ unsigned char BlueZ_HCI_GATT_EnableNotification(const bdaddr_t& GoveeBTAddress, 
 			if (buf[0] == BT_ATT_OP_WRITE_RSP)
 			{
 				if (ConsoleVerbosity > 1)
-					std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(GoveeBTAddress) << "] <== BT_ATT_OP_WRITE_RSP" << std::endl;
+					std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== BT_ATT_OP_WRITE_RSP" << std::endl;
 			}
 			else if (buf[0] == BT_ATT_OP_ERROR_RSP)
 			{
 				struct __attribute__((__packed__)) bt_error { uint8_t opcode; uint8_t req_opcode; uint16_t handle; uint8_t errcode; } *result = (bt_error*)&(buf[0]);
 				if (ConsoleVerbosity > 1)
 				{
-					std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(GoveeBTAddress) << "] <== BT_ATT_OP_ERROR_RSP";
+					std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== BT_ATT_OP_ERROR_RSP";
 					std::cout << " Handle: " << std::hex << std::setw(4) << std::setfill('0') << result->handle;
 					std::cout << " Error: " << std::dec << result->errcode;
 					std::cout << std::endl;
@@ -3442,213 +3727,173 @@ void GATT_DataPacketDecrypt(const std::array<uint8_t, 16>& session_key, GATT_Dat
 }
 const std::array<uint8_t, 16> PreSharedKey{ 0x4d, 0x61, 0x6b, 0x69, 0x6e, 0x67, 0x4c, 0x69, 0x66, 0x65, 0x53, 0x6d, 0x61, 0x72, 0x74, 0x65 }; // The Govee Home app contains a hardcoded 16-byte PSK: "MakingLifeSmarte"
 /////////////////////////////////////////////////////////////////////////////
-// Connect to a Govee Thermometer device over Bluetooth and download its historical data.
-//time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Handle, const bdaddr_t GoveeBTAddress, const time_t GoveeLastReadTime = 0, int BatteryToRecord = 0)
-time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Handle, Govee_Device & TheDevice, int BatteryToRecord = 0)
+// Connect to a Thermometer device over Bluetooth and download its historical data.
+template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Handle, T & TheDevice)
 {
-	const bdaddr_t GoveeBTAddress(TheDevice.GetMACAddress());
+	const bdaddr_t TheBTAddress(TheDevice.GetMACAddress());
 	if (ConsoleVerbosity > 2)
-		std::cout << "[                   ] " << __func__ << " " << ba2string(GoveeBTAddress) << std::endl;
+		std::cout << "[                   ] " << __func__ << " " << ba2string(TheBTAddress) << std::endl;
 	time_t TimeDownloadStart(0);
+	if (TheDevice.GetConnectable())
+	{
 	uint16_t DataPointsRecieved(0);
 	uint16_t offset(0);
-	const auto ConnectedThermometerType = GoveeThermometers.find(GoveeBTAddress)->second;
-
-	// Save the current HCI filter (Host Controller Interface)
-	struct hci_filter original_filter;
-	socklen_t olen = sizeof(original_filter);
-	if (0 == getsockopt(BlueToothDevice_Handle, SOL_HCI, HCI_FILTER, &original_filter, &olen))
+	const auto ConnectedThermometerType = TheDevice.GetModel();
+	// Disable scanning before connecting to the device
+	auto ScanDisableResult = hci_le_set_scan_enable(BlueToothDevice_Handle, 0x00, 0x00, bt_TimeOut);
+	if (ScanDisableResult < 0)
+		// If the standard scan enable commands fails, try the extended command.
+		ScanDisableResult = hci_le_set_ext_scan_enable(BlueToothDevice_Handle, 0x00, 0x00, bt_TimeOut);
+	if (ScanDisableResult < 0)
 	{
-		// Bluetooth HCI Command - LE Create Connection (BD_ADDR: e3:5e:cc:21:5c:0f (e3:5e:cc:21:5c:0f))
-		uint16_t handle = 0;
-		bool bRandomAddress = (GoveeBTAddress.b[5] >> 4 == 0xC || GoveeBTAddress.b[5] >> 4 == 0xD); // If the two most significant bits of the address are set to 1, it is defined as a Random Static Address
-		int iRet = hci_le_create_conn(
-			BlueToothDevice_Handle,
-			96, // interval, Scan Interval: 96 (60 msec)
-			48, // window, Scan Window: 48 (30 msec)
-			0x00, // initiator_filter, Initiator Filter Policy: Use Peer Address (0x00)
-			(bRandomAddress ? LE_RANDOM_ADDRESS : LE_PUBLIC_ADDRESS), // peer_bdaddr_type, Peer Address Type: Public Device Address (0x00)
-			GoveeBTAddress, // BD_ADDR: e3:5e:cc:21:5c:0f (e3:5e:cc:21:5c:0f)
-			LE_RANDOM_ADDRESS, // own_bdaddr_type, Own Address Type: Random Device Address (0x01)
-			24, // min_interval, Connection Interval Min: 24 (30 msec)
-			40, // max_interval, Connection Interval Max: 40 (50 msec)
-			0, // latency, Connection Latency: 0 (number events)
-			2000, // supervision_timeout, Supervision Timeout: 2000 (20 sec)
-			0, // min_ce_length, Min CE Length: 0 (0 msec)
-			0, // max_ce_length, Max CE Length: 0 (0 msec)
-			&handle,
-			15000);	// A 15 second timeout gives me a better chance of success
 		if (ConsoleVerbosity > 0)
-			std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(GoveeBTAddress) << "] hci_le_create_conn Return(" << std::dec << iRet << ") handle (" << std::hex << std::setw(4) << std::setfill('0') << handle << ")" << std::endl;
-#ifdef BT_READ_REMOTE_FEATURES
-		if ((iRet == 0) && (handle != 0))
+			std::cerr << "[                   ] " << ConsoleRed << "Error: Failed to disable scan: " << strerror(errno) << " (" << errno << ")" << ConsoleReset << std::endl;
+	}
+	else
+	{
+		// Save the current HCI filter (Host Controller Interface)
+		struct hci_filter original_filter;
+		socklen_t olen = sizeof(original_filter);
+		if (0 == getsockopt(BlueToothDevice_Handle, SOL_HCI, HCI_FILTER, &original_filter, &olen))
 		{
-			// Bluetooth HCI Command - LE Read Remote Features
-			uint8_t features[8];
-			if (hci_le_read_remote_features(BlueToothDevice_Handle, handle, features, 15000) != -1)
+			// Bluetooth HCI Command - LE Create Connection (BD_ADDR: e3:5e:cc:21:5c:0f (e3:5e:cc:21:5c:0f))
+			uint16_t handle = 0;
+			//bool bRandomAddress = (TheBTAddress.b[5] >> 4 == 0xC || TheBTAddress.b[5] >> 4 == 0xD); // If the two most significant bits of the address are set to 1, it is defined as a Random Static Address
+			bool bRandomAddress = TheDevice.GetBDAddrType() == LE_RANDOM_ADDRESS;
+			auto CreateConnectionResult = hci_le_create_conn(
+				BlueToothDevice_Handle,
+				96, // interval, Scan Interval: 96 (60 msec)
+				48, // window, Scan Window: 48 (30 msec)
+				0x00, // initiator_filter, Initiator Filter Policy: Use Peer Address (0x00)
+				(bRandomAddress ? LE_RANDOM_ADDRESS : LE_PUBLIC_ADDRESS), // peer_bdaddr_type, Peer Address Type: Public Device Address (0x00)
+				//TheDevice.GetBDAddrType(), // peer_bdaddr_type, Peer Address Type: Public Device Address (0x00)
+				TheBTAddress, // BD_ADDR: e3:5e:cc:21:5c:0f (e3:5e:cc:21:5c:0f)
+				LE_RANDOM_ADDRESS, // own_bdaddr_type, Own Address Type: Random Device Address (0x01)
+				24, // min_interval, Connection Interval Min: 24 (30 msec)
+				40, // max_interval, Connection Interval Max: 40 (50 msec)
+				0, // latency, Connection Latency: 0 (number events)
+				2000, // supervision_timeout, Supervision Timeout: 2000 (20 sec)
+				0, // min_ce_length, Min CE Length: 0 (0 msec)
+				0, // max_ce_length, Max CE Length: 0 (0 msec)
+				&handle,
+				10000);	// A 10 second timeout gives me a chance of success
+			if (ConsoleVerbosity > 1)
 			{
-				char* cp = lmp_featurestostr(features, "", 50);
-				if (cp != NULL)
+				std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] hci_le_create_conn Return(" << std::dec << CreateConnectionResult << ") handle (" << std::hex << std::setw(4) << std::setfill('0') << handle << ")";
+				if (CreateConnectionResult != 0)
+					std::cout << ConsoleRed << " Failed to create connection: " << strerror(errno) << " (" << errno << ")" << ConsoleReset;
+				std::cout << std::endl;
+			}
+			if (CreateConnectionResult == 0)
+			{
+				// Set the HCI filter to receive only events related to the connection handle
+				struct hci_filter new_filter;
+				hci_filter_clear(&new_filter);
+				hci_filter_set_ptype(HCI_EVENT_PKT, &new_filter);
+				hci_filter_set_event(EVT_LE_META_EVENT, &new_filter);
+				hci_filter_set_event(EVT_DISCONN_COMPLETE, &new_filter);
+				if (setsockopt(BlueToothDevice_Handle, SOL_HCI, HCI_FILTER, &new_filter, sizeof(new_filter)) < 0)
 				{
-					std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(GoveeBTAddress) << "]     Features: " << cp << std::endl;
-					bt_free(cp);
+					if (ConsoleVerbosity > 1)
+						std::cerr << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] Failed to set HCI filter: " << strerror(errno) << " (" << errno << ")" << std::endl;
 				}
 			}
-		}
+
+#ifdef BT_READ_REMOTE_FEATURES
+			if ((iRet == 0) && (handle != 0))
+			{
+				// Bluetooth HCI Command - LE Read Remote Features
+				uint8_t features[8];
+				if (hci_le_read_remote_features(BlueToothDevice_Handle, handle, features, 15000) != -1)
+				{
+					char* cp = lmp_featurestostr(features, "", 50);
+					if (cp != NULL)
+					{
+						std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "]     Features: " << cp << std::endl;
+						bt_free(cp);
+					}
+				}
+			}
 #endif
 #ifdef BT_READ_REMOTE_VERSION
-		if ((iRet == 0) && (handle != 0))
-		{
-			// Bluetooth HCI Command - Read Remote Version Information
-			struct hci_version ver;
-			iRet = hci_read_remote_version(BlueToothDevice_Handle, handle, &ver, 15000);
-			if (iRet != -1)
+			if ((iRet == 0) && (handle != 0))
 			{
-				std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(GoveeBTAddress) << "]      Version: " << lmp_vertostr(ver.lmp_ver) << std::endl;
-				std::cout << "[-------------------] [" << ba2string(GoveeBTAddress) << "]   Subversion: " << std::hex << std::setw(2) << std::setfill('0') << ver.lmp_subver << std::endl;
-				std::cout << "[-------------------] [" << ba2string(GoveeBTAddress) << "] Manufacturer: " << bt_compidtostr(ver.manufacturer) << std::endl;
+				// Bluetooth HCI Command - Read Remote Version Information
+				struct hci_version ver;
+				iRet = hci_read_remote_version(BlueToothDevice_Handle, handle, &ver, 15000);
+				if (iRet != -1)
+				{
+					std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "]      Version: " << lmp_vertostr(ver.lmp_ver) << std::endl;
+					std::cout << "[-------------------] [" << ba2string(TheBTAddress) << "]   Subversion: " << std::hex << std::setw(2) << std::setfill('0') << ver.lmp_subver << std::endl;
+					std::cout << "[-------------------] [" << ba2string(TheBTAddress) << "] Manufacturer: " << bt_compidtostr(ver.manufacturer) << std::endl;
+				}
 			}
-		}
 #endif
 #ifdef BT_CONN_UPDATE
-		if ((iRet == 0) && (handle != 0))
-		{
-			iRet = hci_le_conn_update(
-				BlueToothDevice_Handle,
-				handle,
-				6,		//Connection Interval Min : 6 (7.5 msec)
-				6,		//Connection Interval Max : 6 (7.5 msec)
-				0,		//Connection Latency : 0 (number events)
-				2000,	//Supervision Timeout : 2000 (20 sec)
-				bt_TimeOut);
-		}
-#endif
-		if ((iRet == 0) && (handle != 0))
-		{
-			// allocate a socket
-			int l2cap_socket = socket(AF_BLUETOOTH, SOCK_SEQPACKET, BTPROTO_L2CAP);
-			if (l2cap_socket < 0)
+			if ((iRet == 0) && (handle != 0))
 			{
-				if (ConsoleVerbosity > 0)
-					std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(GoveeBTAddress) << "] Failed to create L2CAP socket: " << strerror(errno) << " (" << errno << ")" << std::endl;
+				iRet = hci_le_conn_update(
+					BlueToothDevice_Handle,
+					handle,
+					6,		//Connection Interval Min : 6 (7.5 msec)
+					6,		//Connection Interval Max : 6 (7.5 msec)
+					0,		//Connection Latency : 0 (number events)
+					2000,	//Supervision Timeout : 2000 (20 sec)
+					bt_TimeOut);
 			}
-			else
+#endif
+			if ((CreateConnectionResult == 0) && (handle != 0))
 			{
-				/* Set up source address */
-				struct sockaddr_l2 srcaddr;
-				memset(&srcaddr, 0, sizeof(srcaddr));
-				srcaddr.l2_family = AF_BLUETOOTH;
-				srcaddr.l2_cid = htobs(ATT_CID);
-				srcaddr.l2_bdaddr_type = BDADDR_LE_RANDOM;
-				if (bind(l2cap_socket, (struct sockaddr*)&srcaddr, sizeof(srcaddr)) < 0)
+				// allocate a socket
+				int l2cap_socket = socket(AF_BLUETOOTH, SOCK_SEQPACKET, BTPROTO_L2CAP);
+				if (l2cap_socket < 0)
 				{
-					if (ConsoleVerbosity > 0)
-						std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(GoveeBTAddress) << "] Failed to bind L2CAP socket: " << strerror(errno) << " (" << errno << ")" << std::endl;
-					close(l2cap_socket);
+					if (ConsoleVerbosity > 1)
+						std::cout << "[" << getTimeISO8601(true) << "] " << ConsoleRed << "[" << ba2string(TheBTAddress) << "] Failed to create L2CAP socket: " << strerror(errno) << " (" << errno << ")" << ConsoleReset << std::endl;
 				}
 				else
 				{
-					/* Set up destination address */
-					struct sockaddr_l2 dstaddr;
-					memset(&dstaddr, 0, sizeof(dstaddr));
-					dstaddr.l2_family = AF_BLUETOOTH;
-					dstaddr.l2_cid = htobs(ATT_CID);
-					dstaddr.l2_bdaddr_type = bRandomAddress ? BDADDR_LE_RANDOM : BDADDR_LE_PUBLIC;
-					bacpy(&dstaddr.l2_bdaddr, &GoveeBTAddress);
-					if (connect(l2cap_socket, (struct sockaddr*)&dstaddr, sizeof(dstaddr)) < 0)
+					/* Set up source address */
+					struct sockaddr_l2 srcaddr;
+					memset(&srcaddr, 0, sizeof(srcaddr));
+					srcaddr.l2_family = AF_BLUETOOTH;
+					srcaddr.l2_cid = htobs(ATT_CID);
+					srcaddr.l2_bdaddr_type = BDADDR_LE_RANDOM;
+					if (bind(l2cap_socket, (struct sockaddr*)&srcaddr, sizeof(srcaddr)) < 0)
 					{
-						if (ConsoleVerbosity > 0)
-							std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(GoveeBTAddress) << "] Failed to connect: " << strerror(errno) << " (" << errno << ")" << (bRandomAddress ? " BDADDR_LE_RANDOM" : " BDADDR_LE_PUBLIC") << std::endl;
+						if (ConsoleVerbosity > 1)
+							std::cout << "[" << getTimeISO8601(true) << "] " << ConsoleRed << "[" << ba2string(TheBTAddress) << "] Failed to bind L2CAP socket: " << strerror(errno) << " (" << errno << ")" << ConsoleReset << std::endl;
 						close(l2cap_socket);
 					}
 					else
 					{
-						if (ConsoleVerbosity > 0)
-							std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(GoveeBTAddress) << "] Connected L2CAP LE connection on ATT channel: " << ATT_CID << (bRandomAddress ? " BDADDR_LE_RANDOM" : " BDADDR_LE_PUBLIC") << std::endl;
-
-						unsigned char buf[HCI_MAX_EVENT_SIZE] = { 0 };
-						std::vector<BlueToothService> BTServices;
-						// First we query the device to get the list of SERVICES.
-						// What I end up with is a starting handle, ending handle, and either 16 bit or 128 bit UUID for the service.
-						GATT_DeclarationPacket primary_service_declaration = { BT_ATT_OP_READ_BY_GRP_TYPE_REQ, 0x0001, 0xffff, GATT_PRIM_SVC_UUID };
-						do {
-							if (ConsoleVerbosity > 1)
-								std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(GoveeBTAddress) << "] ==> Read By Group Type Request, GATT Primary Service Declaration, Handles: 0x" << std::hex << std::setw(4) << std::setfill('0') << primary_service_declaration.starting_handle << "..0x" << std::hex << std::setw(4) << std::setfill('0') << primary_service_declaration.ending_handle << std::endl;
-							if (-1 == send(l2cap_socket, &primary_service_declaration, sizeof(primary_service_declaration), 0))
-								buf[0] = BT_ATT_OP_ERROR_RSP;
-							else
-							{
-								auto bufDataLen = recv(l2cap_socket, buf, sizeof(buf), 0);
-								if (-1 == bufDataLen)
-									buf[0] = BT_ATT_OP_ERROR_RSP;
-								else
-								{
-									if (buf[0] == BT_ATT_OP_READ_BY_GRP_TYPE_RSP)
-									{
-										for (auto AttributeOffset = 2; AttributeOffset < bufDataLen; AttributeOffset += buf[1])
-										{
-											if (buf[1] == 6) // length of Handle/Value Pair
-											{
-												struct bt_attribute_data_uuid16 { uint16_t starting_handle; uint16_t ending_handle; uint16_t UUID; } *attribute_data = (bt_attribute_data_uuid16*)&(buf[AttributeOffset]);
-												bt_uuid_t theUUID;
-												bt_uuid16_create(&theUUID, attribute_data->UUID);
-												if (ConsoleVerbosity > 1)
-													std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(GoveeBTAddress) << "] <== Handles: 0x" << std::hex << std::setw(4) << std::setfill('0') << attribute_data->starting_handle << "..0x" << std::setw(4) << std::setfill('0') << attribute_data->ending_handle << " UUID: " << bt_UUID_2_String(&theUUID) << std::endl;
-												primary_service_declaration.starting_handle = attribute_data->ending_handle + 1;
-												BlueToothService bts = { theUUID, attribute_data->starting_handle, attribute_data->ending_handle };
-												BTServices.push_back(bts);
-											}
-											else if (buf[1] == 20) // length of Handle/Value Pair
-											{
-												// UUID: 57485f534b434f525f494c4c45544e49 = WH_SKCOR_ILLETNI
-												struct bt_attribute_data_uuid128 { uint16_t starting_handle; uint16_t ending_handle; uint128_t UUID; } *attribute_data = (bt_attribute_data_uuid128*)&(buf[AttributeOffset]);
-												// reverse bitorder of 128 bit UUID
-												uint128_t UUID_data({ attribute_data->UUID.data[15], attribute_data->UUID.data[14], attribute_data->UUID.data[13], attribute_data->UUID.data[12], attribute_data->UUID.data[11], attribute_data->UUID.data[10], attribute_data->UUID.data[9], attribute_data->UUID.data[8], attribute_data->UUID.data[7], attribute_data->UUID.data[6], attribute_data->UUID.data[5], attribute_data->UUID.data[4], attribute_data->UUID.data[3], attribute_data->UUID.data[2], attribute_data->UUID.data[1], attribute_data->UUID.data[0] });
-												bt_uuid_t theUUID;
-												bt_uuid128_create(&theUUID, UUID_data);
-												if (ConsoleVerbosity > 1)
-													std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(GoveeBTAddress) << "] <== Handles: 0x" << std::hex << std::setw(4) << std::setfill('0') << attribute_data->starting_handle << "..0x" << std::setw(4) << std::setfill('0') << attribute_data->ending_handle << " UUID: " << bt_UUID_2_String(&theUUID) << std::endl;
-												primary_service_declaration.starting_handle = attribute_data->ending_handle + 1;
-												BlueToothService bts = { theUUID, attribute_data->starting_handle, attribute_data->ending_handle };
-												BTServices.push_back(bts);
-											}
-										}
-									}
-								}
-							}
-						} while (buf[0] != BT_ATT_OP_ERROR_RSP);
-						if (ConsoleVerbosity > 1)
-							std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(GoveeBTAddress) << "] <== BT_ATT_OP_READ_BY_GRP_TYPE_REQ GATT_PRIM_SVC_UUID BT_ATT_OP_ERROR_RSP" << std::endl;
-
-						// Next I go through my stored set of SERVICES requesting CHARACTERISTICS based on the combination of starting handle and ending handle
-						for (auto bts = BTServices.begin(); bts != BTServices.end(); bts++)
+						/* Set up destination address */
+						struct sockaddr_l2 dstaddr;
+						memset(&dstaddr, 0, sizeof(dstaddr));
+						dstaddr.l2_family = AF_BLUETOOTH;
+						dstaddr.l2_cid = htobs(ATT_CID);
+						dstaddr.l2_bdaddr_type = bRandomAddress ? BDADDR_LE_RANDOM : BDADDR_LE_PUBLIC;
+						bacpy(&dstaddr.l2_bdaddr, &TheBTAddress);
+						if (connect(l2cap_socket, (struct sockaddr*)&dstaddr, sizeof(dstaddr)) < 0)
 						{
-							GATT_DeclarationPacket gatt_include_declaration = { BT_ATT_OP_READ_BY_TYPE_REQ, bts->starting_handle, bts->ending_handle, GATT_INCLUDE_UUID };
-							do {
-								if (ConsoleVerbosity > 1)
-									std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(GoveeBTAddress) << "] ==> Read By Type Request, GATT Include Declaration, Handles: 0x" << std::hex << std::setw(4) << std::setfill('0') << gatt_include_declaration.starting_handle << "..0x" << std::hex << std::setw(4) << std::setfill('0') << gatt_include_declaration.ending_handle << std::endl;
-								if (-1 == send(l2cap_socket, &gatt_include_declaration, sizeof(gatt_include_declaration), 0))
-									buf[0] = BT_ATT_OP_ERROR_RSP;
-								else
-								{
-									auto bufDataLen = recv(l2cap_socket, buf, sizeof(buf), 0);
-									if (-1 == bufDataLen)
-										buf[0] = BT_ATT_OP_ERROR_RSP;
-									else
-									{
-										// TODO: Here I need to interpret the buffer, figure out what the maximum handle is, and increase the starting handle
-										buf[0] = BT_ATT_OP_ERROR_RSP; // Since I'm not interpreting this response right now, I'm assigning the buffer that moves us to the next feature.
-									}
-								}
-							} while (buf[0] != BT_ATT_OP_ERROR_RSP);
 							if (ConsoleVerbosity > 1)
-								std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(GoveeBTAddress) << "] <== BT_ATT_OP_READ_BY_TYPE_REQ GATT_INCLUDE_UUID BT_ATT_OP_ERROR_RSP" << std::endl;
+								std::cout << "[" << getTimeISO8601(true) << "] " << ConsoleRed << "[" << ba2string(TheBTAddress) << "] Failed to connect L2CAP: " << strerror(errno) << " (" << errno << ")" << ConsoleReset << std::endl;
+							close(l2cap_socket);
+						}
+						else
+						{
+							if (ConsoleVerbosity > 1)
+								std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] Connected L2CAP LE connection on ATT channel: " << ATT_CID << (dstaddr.l2_bdaddr_type==BDADDR_LE_PUBLIC ? " BDADDR_LE_PUBLIC" : " BDADDR_LE_RANDOM") << std::endl;
 
-							GATT_DeclarationPacket gatt_characteristic_declaration = { BT_ATT_OP_READ_BY_TYPE_REQ, bts->starting_handle, bts->ending_handle, GATT_CHARAC_UUID };
+							unsigned char buf[HCI_MAX_EVENT_SIZE] = { 0 };
+							std::vector<BlueToothService> BTServices;
+							// First we query the device to get the list of SERVICES.
+							// What I end up with is a starting handle, ending handle, and either 16 bit or 128 bit UUID for the service.
+							GATT_DeclarationPacket primary_service_declaration = { BT_ATT_OP_READ_BY_GRP_TYPE_REQ, 0x0001, 0xffff, GATT_PRIM_SVC_UUID };
 							do {
 								if (ConsoleVerbosity > 1)
-									std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(GoveeBTAddress) << "] ==> Read By Type Request, GATT Characteristic Declaration, Handles: 0x" << std::hex << std::setw(4) << std::setfill('0') << gatt_characteristic_declaration.starting_handle << "..0x" << std::hex << std::setw(4) << std::setfill('0') << gatt_characteristic_declaration.ending_handle << std::endl;
-								if (-1 == send(l2cap_socket, &gatt_characteristic_declaration, sizeof(gatt_characteristic_declaration), 0))
+									std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] ==> Read By Group Type Request, GATT Primary Service Declaration, Handles: 0x" << std::hex << std::setw(4) << std::setfill('0') << primary_service_declaration.starting_handle << "..0x" << std::hex << std::setw(4) << std::setfill('0') << primary_service_declaration.ending_handle << std::endl;
+								if (-1 == send(l2cap_socket, &primary_service_declaration, sizeof(primary_service_declaration), 0))
 									buf[0] = BT_ATT_OP_ERROR_RSP;
 								else
 								{
@@ -3657,105 +3902,51 @@ time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Handle, Govee_Device & T
 										buf[0] = BT_ATT_OP_ERROR_RSP;
 									else
 									{
-										if (buf[0] == BT_ATT_OP_READ_BY_TYPE_RSP)
+										if (buf[0] == BT_ATT_OP_READ_BY_GRP_TYPE_RSP)
 										{
 											for (auto AttributeOffset = 2; AttributeOffset < bufDataLen; AttributeOffset += buf[1])
 											{
-												BlueToothServiceCharacteristic Characteristic({ 0 });
-												if (buf[1] == 7) // length of Handle/Value Pair
+												if (buf[1] == 6) // length of Handle/Value Pair
 												{
-													struct __attribute__((__packed__)) bt_attribute_data { uint16_t starting_handle; uint8_t properties; uint16_t ending_handle; uint16_t UUID; } *attribute_data = (bt_attribute_data*)&(buf[AttributeOffset]);
+													struct bt_attribute_data_uuid16 { uint16_t starting_handle; uint16_t ending_handle; uint16_t UUID; } *attribute_data = (bt_attribute_data_uuid16*)&(buf[AttributeOffset]);
 													bt_uuid_t theUUID;
 													bt_uuid16_create(&theUUID, attribute_data->UUID);
-													Characteristic.starting_handle = attribute_data->starting_handle;
-													Characteristic.ending_handle = attribute_data->ending_handle;
-													Characteristic.properties = attribute_data->properties;
-													Characteristic.theUUID = theUUID;
+													if (ConsoleVerbosity > 1)
+														std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== Handles: 0x" << std::hex << std::setw(4) << std::setfill('0') << attribute_data->starting_handle << "..0x" << std::setw(4) << std::setfill('0') << attribute_data->ending_handle << " UUID: " << bt_UUID_2_String(&theUUID) << std::endl;
+													primary_service_declaration.starting_handle = attribute_data->ending_handle + 1;
+													BlueToothService bts = { theUUID, attribute_data->starting_handle, attribute_data->ending_handle };
+													BTServices.push_back(bts);
 												}
-												else if (buf[1] == 21) // length of Handle/Value Pair
+												else if (buf[1] == 20) // length of Handle/Value Pair
 												{
-													struct __attribute__((__packed__)) bt_attribute_data { uint16_t starting_handle; uint8_t properties; uint16_t ending_handle; uint128_t UUID; } *attribute_data = (bt_attribute_data*)&(buf[AttributeOffset]);
+													// UUID: 57485f534b434f525f494c4c45544e49 = WH_SKCOR_ILLETNI
+													struct bt_attribute_data_uuid128 { uint16_t starting_handle; uint16_t ending_handle; uint128_t UUID; } *attribute_data = (bt_attribute_data_uuid128*)&(buf[AttributeOffset]);
 													// reverse bitorder of 128 bit UUID
 													uint128_t UUID_data({ attribute_data->UUID.data[15], attribute_data->UUID.data[14], attribute_data->UUID.data[13], attribute_data->UUID.data[12], attribute_data->UUID.data[11], attribute_data->UUID.data[10], attribute_data->UUID.data[9], attribute_data->UUID.data[8], attribute_data->UUID.data[7], attribute_data->UUID.data[6], attribute_data->UUID.data[5], attribute_data->UUID.data[4], attribute_data->UUID.data[3], attribute_data->UUID.data[2], attribute_data->UUID.data[1], attribute_data->UUID.data[0] });
 													bt_uuid_t theUUID;
 													bt_uuid128_create(&theUUID, UUID_data);
-													Characteristic.starting_handle = attribute_data->starting_handle;
-													Characteristic.ending_handle = attribute_data->ending_handle;
-													Characteristic.properties = attribute_data->properties;
-													Characteristic.theUUID = theUUID;
+													if (ConsoleVerbosity > 1)
+														std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== Handles: 0x" << std::hex << std::setw(4) << std::setfill('0') << attribute_data->starting_handle << "..0x" << std::setw(4) << std::setfill('0') << attribute_data->ending_handle << " UUID: " << bt_UUID_2_String(&theUUID) << std::endl;
+													primary_service_declaration.starting_handle = attribute_data->ending_handle + 1;
+													BlueToothService bts = { theUUID, attribute_data->starting_handle, attribute_data->ending_handle };
+													BTServices.push_back(bts);
 												}
-												if (ConsoleVerbosity > 1)
-												{
-													std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(GoveeBTAddress) << "] <== Handles: 0x" << std::hex << std::setw(4) << std::setfill('0') << Characteristic.starting_handle;
-													std::cout << "..0x" << std::setw(4) << std::setfill('0') << Characteristic.ending_handle;
-													std::cout << " Characteristic Properties: 0x" << std::setw(2) << std::setfill('0') << unsigned(Characteristic.properties);
-													std::cout << " UUID: " << bt_UUID_2_String(&Characteristic.theUUID) << std::endl;
-													std::cout << "[                   ] [" << ba2string(GoveeBTAddress) << "] <== Service: 0x" << std::hex << std::setw(2) << std::setfill('0') << bts->ending_handle << " Characteristic: 0x" << std::setw(4) << Characteristic.ending_handle << " UUID: " << bt_UUID_2_String(&Characteristic.theUUID) << std::endl;
-												}
-												gatt_characteristic_declaration.starting_handle = Characteristic.ending_handle;
-												bts->characteristics.push_back(Characteristic);
 											}
 										}
 									}
 								}
 							} while (buf[0] != BT_ATT_OP_ERROR_RSP);
 							if (ConsoleVerbosity > 1)
-								std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(GoveeBTAddress) << "] <== BT_ATT_OP_READ_BY_TYPE_REQ GATT_CHARAC_UUID BT_ATT_OP_ERROR_RSP" << std::endl;
-						}
+								std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== BT_ATT_OP_READ_BY_GRP_TYPE_REQ GATT_PRIM_SVC_UUID BT_ATT_OP_ERROR_RSP" << std::endl;
 
-						if (ConsoleVerbosity > 0)
-						{
-							// List accumulated Services
-							for (auto & bts : BTServices)
+							// Next I go through my stored set of SERVICES requesting CHARACTERISTICS based on the combination of starting handle and ending handle
+							for (auto bts = BTServices.begin(); bts != BTServices.end(); bts++)
 							{
-								std::cout << "[-------------------] Service Handles: 0x" << std::hex << std::setw(4) << std::setfill('0') << bts.starting_handle;
-								std::cout << "..0x" << std::setw(4) << std::setfill('0') << bts.ending_handle;
-								std::cout << " UUID: " << std::hex << std::setw(4) << std::setfill('0') << bt_UUID_2_String(&(bts.theUUID)) << std::endl;
-								for (auto & btsc : bts.characteristics)
-								{
-									std::cout << "[                   ] Characteristic Handles: 0x" << std::hex << std::setw(4) << std::setfill('0') << btsc.starting_handle;
-									std::cout << "..0x" << std::setw(4) << std::setfill('0') << btsc.ending_handle;
-									std::cout << " UUID: " << bt_UUID_2_String(&btsc.theUUID);
-									std::cout << " Properties: 0x" << std::setw(2) << std::setfill('0') << unsigned(btsc.properties);
-									if ((btsc.properties & 0x01) == 0x01)
-										std::cout << " (Broadcast)";
-									if ((btsc.properties & 0x02) == 0x02)
-										std::cout << " (Read)";
-									if ((btsc.properties & 0x04) == 0x04)
-										std::cout << " (Write Without Response)";
-									if ((btsc.properties & 0x08) == 0x08)
-										std::cout << " (Write)";
-									if ((btsc.properties & 0x10) == 0x10)
-										std::cout << " (Notify)";
-									if ((btsc.properties & 0x20) == 0x20)
-										std::cout << " (Indicate)";
-									if ((btsc.properties & 0x40) == 0x40)
-										std::cout << " (Authenticated Signed Writes)";
-									if ((btsc.properties & 0x80) == 0x80)
-										std::cout << " (Extended Properties)";
-									std::cout << std::endl;
-								}
-							}
-						}
-
-#ifdef BT_GET_INFORMATION
-						// Loop Through Govee services, request information on the handles.
-						// I'm not storing or doing anything with this information right now, but the android app does it, so I'm repeating the sequence.
-						buf[0] = 0;
-						for (auto bts = BTServices.begin(); (bts != BTServices.end() && (buf[0] != BT_ATT_OP_ERROR_RSP)); bts++)
-						{
-							bt_uuid_t INTELLI_ROCKS_HW;
-							bt_uuid128_create(&INTELLI_ROCKS_HW, { 0x57, 0x48, 0x5f, 0x53, 0x4b, 0x43, 0x4f, 0x52, 0x5f, 0x49, 0x4c, 0x4c, 0x45, 0x54, 0x4e, 0x49 });
-							if (bts->theUUID == INTELLI_ROCKS_HW)
-								for (auto btsc = bts->characteristics.begin(); btsc != bts->characteristics.end(); btsc++)
-								{
-									struct __attribute__((__packed__)) { uint8_t opcode; uint16_t starting_handle; uint16_t ending_handle; } gatt_information = { BT_ATT_OP_FIND_INFO_REQ, btsc->ending_handle, btsc->ending_handle };
-									gatt_information.starting_handle++;
-									gatt_information.ending_handle++;
-									gatt_information.ending_handle++;
-									if (ConsoleVerbosity > 0)
-										std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(GoveeBTAddress) << "] ==> Find Information Request, Handles: 0x" << std::hex << std::setw(4) << std::setfill('0') << gatt_information.starting_handle << "..0x" << std::hex << std::setw(4) << std::setfill('0') << gatt_information.ending_handle << std::endl;
-									if (-1 == send(l2cap_socket, &gatt_information, sizeof(gatt_information), 0))
+								GATT_DeclarationPacket gatt_include_declaration = { BT_ATT_OP_READ_BY_TYPE_REQ, bts->starting_handle, bts->ending_handle, GATT_INCLUDE_UUID };
+								do {
+									if (ConsoleVerbosity > 1)
+										std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] ==> Read By Type Request, GATT Include Declaration, Handles: 0x" << std::hex << std::setw(4) << std::setfill('0') << gatt_include_declaration.starting_handle << "..0x" << std::hex << std::setw(4) << std::setfill('0') << gatt_include_declaration.ending_handle << std::endl;
+									if (-1 == send(l2cap_socket, &gatt_include_declaration, sizeof(gatt_include_declaration), 0))
 										buf[0] = BT_ATT_OP_ERROR_RSP;
 									else
 									{
@@ -3764,686 +3955,1012 @@ time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Handle, Govee_Device & T
 											buf[0] = BT_ATT_OP_ERROR_RSP;
 										else
 										{
-											if ((buf[0] == BT_ATT_OP_FIND_INFO_RSP) && (buf[1] == 0x01)) // UUID Format: 16-bit UUIDs (0x01)
+											// TODO: Here I need to interpret the buffer, figure out what the maximum handle is, and increase the starting handle
+											buf[0] = BT_ATT_OP_ERROR_RSP; // Since I'm not interpreting this response right now, I'm assigning the buffer that moves us to the next feature.
+										}
+									}
+								} while (buf[0] != BT_ATT_OP_ERROR_RSP);
+								if (ConsoleVerbosity > 1)
+									std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== BT_ATT_OP_READ_BY_TYPE_REQ GATT_INCLUDE_UUID BT_ATT_OP_ERROR_RSP" << std::endl;
+
+								GATT_DeclarationPacket gatt_characteristic_declaration = { BT_ATT_OP_READ_BY_TYPE_REQ, bts->starting_handle, bts->ending_handle, GATT_CHARAC_UUID };
+								do {
+									if (ConsoleVerbosity > 1)
+										std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] ==> Read By Type Request, GATT Characteristic Declaration, Handles: 0x" << std::hex << std::setw(4) << std::setfill('0') << gatt_characteristic_declaration.starting_handle << "..0x" << std::hex << std::setw(4) << std::setfill('0') << gatt_characteristic_declaration.ending_handle << std::endl;
+									if (-1 == send(l2cap_socket, &gatt_characteristic_declaration, sizeof(gatt_characteristic_declaration), 0))
+										buf[0] = BT_ATT_OP_ERROR_RSP;
+									else
+									{
+										auto bufDataLen = recv(l2cap_socket, buf, sizeof(buf), 0);
+										if (-1 == bufDataLen)
+											buf[0] = BT_ATT_OP_ERROR_RSP;
+										else
+										{
+											if (buf[0] == BT_ATT_OP_READ_BY_TYPE_RSP)
 											{
-												for (auto AttributeOffset = 2; AttributeOffset < bufDataLen; AttributeOffset += 4)
+												for (auto AttributeOffset = 2; AttributeOffset < bufDataLen; AttributeOffset += buf[1])
 												{
-													// UUID: 2902 Client Characteristic Configuration
-													// UUID: 2901 Characteristic User Description
-													struct __attribute__((__packed__)) bt_attribute_data { uint16_t handle; uint16_t UUID; } *attribute_data = (bt_attribute_data*)&(buf[AttributeOffset]);
-													bt_uuid_t theUUID;
-													bt_uuid16_create(&theUUID, attribute_data->UUID);
-													if (ConsoleVerbosity > 0)
+													BlueToothServiceCharacteristic Characteristic({ 0 });
+													if (buf[1] == 7) // length of Handle/Value Pair
 													{
-														std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(GoveeBTAddress) << "] <== Handle: 0x" << std::hex << std::setw(4) << std::setfill('0') << attribute_data->handle;
-														std::cout << " UUID: " << bt_UUID_2_String(&theUUID);
-														std::cout << std::endl;
+														struct __attribute__((__packed__)) bt_attribute_data { uint16_t starting_handle; uint8_t properties; uint16_t ending_handle; uint16_t UUID; } *attribute_data = (bt_attribute_data*)&(buf[AttributeOffset]);
+														bt_uuid_t theUUID;
+														bt_uuid16_create(&theUUID, attribute_data->UUID);
+														Characteristic.starting_handle = attribute_data->starting_handle;
+														Characteristic.ending_handle = attribute_data->ending_handle;
+														Characteristic.properties = attribute_data->properties;
+														Characteristic.theUUID = theUUID;
+													}
+													else if (buf[1] == 21) // length of Handle/Value Pair
+													{
+														struct __attribute__((__packed__)) bt_attribute_data { uint16_t starting_handle; uint8_t properties; uint16_t ending_handle; uint128_t UUID; } *attribute_data = (bt_attribute_data*)&(buf[AttributeOffset]);
+														// reverse bitorder of 128 bit UUID
+														uint128_t UUID_data({ attribute_data->UUID.data[15], attribute_data->UUID.data[14], attribute_data->UUID.data[13], attribute_data->UUID.data[12], attribute_data->UUID.data[11], attribute_data->UUID.data[10], attribute_data->UUID.data[9], attribute_data->UUID.data[8], attribute_data->UUID.data[7], attribute_data->UUID.data[6], attribute_data->UUID.data[5], attribute_data->UUID.data[4], attribute_data->UUID.data[3], attribute_data->UUID.data[2], attribute_data->UUID.data[1], attribute_data->UUID.data[0] });
+														bt_uuid_t theUUID;
+														bt_uuid128_create(&theUUID, UUID_data);
+														Characteristic.starting_handle = attribute_data->starting_handle;
+														Characteristic.ending_handle = attribute_data->ending_handle;
+														Characteristic.properties = attribute_data->properties;
+														Characteristic.theUUID = theUUID;
+													}
+													if (ConsoleVerbosity > 1)
+													{
+														std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== Handles: 0x" << std::hex << std::setw(4) << std::setfill('0') << Characteristic.starting_handle;
+														std::cout << "..0x" << std::setw(4) << std::setfill('0') << Characteristic.ending_handle;
+														std::cout << " Characteristic Properties: 0x" << std::setw(2) << std::setfill('0') << unsigned(Characteristic.properties);
+														std::cout << " UUID: " << bt_UUID_2_String(&Characteristic.theUUID) << std::endl;
+														std::cout << "[                   ] [" << ba2string(TheBTAddress) << "] <== Service: 0x" << std::hex << std::setw(2) << std::setfill('0') << bts->ending_handle << " Characteristic: 0x" << std::setw(4) << Characteristic.ending_handle << " UUID: " << bt_UUID_2_String(&Characteristic.theUUID) << std::endl;
+													}
+													gatt_characteristic_declaration.starting_handle = Characteristic.ending_handle;
+													bts->characteristics.push_back(Characteristic);
+												}
+											}
+										}
+									}
+								} while (buf[0] != BT_ATT_OP_ERROR_RSP);
+								if (ConsoleVerbosity > 1)
+									std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== BT_ATT_OP_READ_BY_TYPE_REQ GATT_CHARAC_UUID BT_ATT_OP_ERROR_RSP" << std::endl;
+							}
+
+							if (ConsoleVerbosity > 1)
+							{
+								// List accumulated Services
+								for (auto & bts : BTServices)
+								{
+									std::cout << "[-------------------] Service Handles: 0x" << std::hex << std::setw(4) << std::setfill('0') << bts.starting_handle;
+									std::cout << "..0x" << std::setw(4) << std::setfill('0') << bts.ending_handle;
+									std::cout << " UUID: " << std::hex << std::setw(4) << std::setfill('0') << bt_UUID_2_String(&(bts.theUUID)) << std::endl;
+									for (auto & btsc : bts.characteristics)
+									{
+										std::cout << "[                   ] Characteristic Handles: 0x" << std::hex << std::setw(4) << std::setfill('0') << btsc.starting_handle;
+										std::cout << "..0x" << std::setw(4) << std::setfill('0') << btsc.ending_handle;
+										std::cout << " UUID: " << bt_UUID_2_String(&btsc.theUUID);
+										std::cout << " Properties: 0x" << std::setw(2) << std::setfill('0') << unsigned(btsc.properties);
+										if ((btsc.properties & 0x01) == 0x01)
+											std::cout << " (Broadcast)";
+										if ((btsc.properties & 0x02) == 0x02)
+											std::cout << " (Read)";
+										if ((btsc.properties & 0x04) == 0x04)
+											std::cout << " (Write Without Response)";
+										if ((btsc.properties & 0x08) == 0x08)
+											std::cout << " (Write)";
+										if ((btsc.properties & 0x10) == 0x10)
+											std::cout << " (Notify)";
+										if ((btsc.properties & 0x20) == 0x20)
+											std::cout << " (Indicate)";
+										if ((btsc.properties & 0x40) == 0x40)
+											std::cout << " (Authenticated Signed Writes)";
+										if ((btsc.properties & 0x80) == 0x80)
+											std::cout << " (Extended Properties)";
+										std::cout << std::endl;
+									}
+								}
+							}
+
+#ifdef BT_GET_INFORMATION
+							// Loop Through Govee services, request information on the handles.
+							// I'm not storing or doing anything with this information right now, but the android app does it, so I'm repeating the sequence.
+							buf[0] = 0;
+							for (auto bts = BTServices.begin(); (bts != BTServices.end() && (buf[0] != BT_ATT_OP_ERROR_RSP)); bts++)
+							{
+								bt_uuid_t INTELLI_ROCKS_HW;
+								bt_uuid128_create(&INTELLI_ROCKS_HW, { 0x57, 0x48, 0x5f, 0x53, 0x4b, 0x43, 0x4f, 0x52, 0x5f, 0x49, 0x4c, 0x4c, 0x45, 0x54, 0x4e, 0x49 });
+								if (bts->theUUID == INTELLI_ROCKS_HW)
+									for (auto btsc = bts->characteristics.begin(); btsc != bts->characteristics.end(); btsc++)
+									{
+										struct __attribute__((__packed__)) { uint8_t opcode; uint16_t starting_handle; uint16_t ending_handle; } gatt_information = { BT_ATT_OP_FIND_INFO_REQ, btsc->ending_handle, btsc->ending_handle };
+										gatt_information.starting_handle++;
+										gatt_information.ending_handle++;
+										gatt_information.ending_handle++;
+										if (ConsoleVerbosity > 0)
+											std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] ==> Find Information Request, Handles: 0x" << std::hex << std::setw(4) << std::setfill('0') << gatt_information.starting_handle << "..0x" << std::hex << std::setw(4) << std::setfill('0') << gatt_information.ending_handle << std::endl;
+										if (-1 == send(l2cap_socket, &gatt_information, sizeof(gatt_information), 0))
+											buf[0] = BT_ATT_OP_ERROR_RSP;
+										else
+										{
+											auto bufDataLen = recv(l2cap_socket, buf, sizeof(buf), 0);
+											if (-1 == bufDataLen)
+												buf[0] = BT_ATT_OP_ERROR_RSP;
+											else
+											{
+												if ((buf[0] == BT_ATT_OP_FIND_INFO_RSP) && (buf[1] == 0x01)) // UUID Format: 16-bit UUIDs (0x01)
+												{
+													for (auto AttributeOffset = 2; AttributeOffset < bufDataLen; AttributeOffset += 4)
+													{
+														// UUID: 2902 Client Characteristic Configuration
+														// UUID: 2901 Characteristic User Description
+														struct __attribute__((__packed__)) bt_attribute_data { uint16_t handle; uint16_t UUID; } *attribute_data = (bt_attribute_data*)&(buf[AttributeOffset]);
+														bt_uuid_t theUUID;
+														bt_uuid16_create(&theUUID, attribute_data->UUID);
+														if (ConsoleVerbosity > 0)
+														{
+															std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== Handle: 0x" << std::hex << std::setw(4) << std::setfill('0') << attribute_data->handle;
+															std::cout << " UUID: " << bt_UUID_2_String(&theUUID);
+															std::cout << std::endl;
+														}
 													}
 												}
 											}
 										}
 									}
-								}
-						}
-#endif // BT_GET_INFORMATION
-						std::array<uint8_t, 16> SessionKey{ 0 };
-						uint16_t bt_Handle_DeviceData(0);	// 494e5445-4c4c-495f-524f-434b535f2011
-						uint16_t bt_Handle_RequestData(0);	// 494e5445-4c4c-495f-524f-434b535f2012
-						uint16_t bt_Handle_ReturnData(0);	// 494e5445-4c4c-495f-524f-434b535f2013
-						uint16_t bt_Handle_AuthWrite(0);	// 00010203-0405-0607-0809-0a0b0c0d1910
-						uint16_t bt_Handle_AuthNotify(0);	// 02f00000-0000-0000-0000-00000000fe01
-						bool bDeviceData_WriteWithoutResponse(false); // 494e5445-4c4c-495f-524f-434b535f2011
-						bool bRequestData_WriteWithoutResponse(false); // 494e5445-4c4c-495f-524f-434b535f2012
-						// This loops through and enables notification on each of the Govee service handles
-						buf[0] = 0;
-						for (auto bts = BTServices.begin(); (bts != BTServices.end() && (buf[0] != BT_ATT_OP_ERROR_RSP)); bts++)
-						{
-							bt_uuid_t INTELLI_ROCKS_SERVICE; bt_uuid128_create(&INTELLI_ROCKS_SERVICE, { 0x49, 0x4e, 0x54, 0x45, 0x4c, 0x4c, 0x49, 0x5f, 0x52, 0x4f, 0x43, 0x4b, 0x53, 0x5f, 0x48, 0x57 });
-							bt_uuid_t INTELLI_ROCKS_DEVICE; bt_uuid128_create(&INTELLI_ROCKS_DEVICE,   { 0x49, 0x4e, 0x54, 0x45, 0x4c, 0x4c, 0x49, 0x5f, 0x52, 0x4f, 0x43, 0x4b, 0x53, 0x5f, 0x20, 0x11 });
-							bt_uuid_t INTELLI_ROCKS_COMMAND; bt_uuid128_create(&INTELLI_ROCKS_COMMAND, { 0x49, 0x4e, 0x54, 0x45, 0x4c, 0x4c, 0x49, 0x5f, 0x52, 0x4f, 0x43, 0x4b, 0x53, 0x5f, 0x20, 0x12 });
-							bt_uuid_t INTELLI_ROCKS_DATA; bt_uuid128_create(&INTELLI_ROCKS_DATA,       { 0x49, 0x4e, 0x54, 0x45, 0x4c, 0x4c, 0x49, 0x5f, 0x52, 0x4f, 0x43, 0x4b, 0x53, 0x5f, 0x20, 0x13 });
-							//bt_uuid_t INTELLI_ROCKS_14; bt_uuid128_create(&INTELLI_ROCKS_14,         { 0x49, 0x4e, 0x54, 0x45, 0x4c, 0x4c, 0x49, 0x5f, 0x52, 0x4f, 0x43, 0x4b, 0x53, 0x5f, 0x20, 0x14 });
-							bt_uuid_t GOVEE_AUTH_SERVICE; bt_uuid128_create(&GOVEE_AUTH_SERVICE, { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x19, 0x10 });
-							bt_uuid_t GOVEE_AUTH_NOTIFY;  bt_uuid128_create(&GOVEE_AUTH_NOTIFY,  { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x2b, 0x10 });
-							bt_uuid_t GOVEE_AUTH_WRITE;   bt_uuid128_create(&GOVEE_AUTH_WRITE,   { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x2b, 0x11 });
-							bt_uuid_t GOVEE_AUTH_CONFIG;  bt_uuid128_create(&GOVEE_AUTH_CONFIG,  { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x2b, 0x12 });
-							bt_uuid_t TELINK_OTA_SERVICE; bt_uuid128_create(&TELINK_OTA_SERVICE, { 0x02, 0xf0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xfe, 0x00 });
-							bt_uuid_t TELINK_OTA_C0;      bt_uuid128_create(&TELINK_OTA_C0,      { 0x02, 0xf0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0x00 });
-							bt_uuid_t TELINK_OTA_C1;      bt_uuid128_create(&TELINK_OTA_C1,      { 0x02, 0xf0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0x01 });
-							bt_uuid_t TELINK_OTA_C2;      bt_uuid128_create(&TELINK_OTA_C2,      { 0x02, 0xf0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0x02 });
-							bt_uuid_t TELINK_OTA_C3;      bt_uuid128_create(&TELINK_OTA_C3,      { 0x02, 0xf0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0x03 });
-							if (bts->theUUID == INTELLI_ROCKS_SERVICE)
-								for (auto & btsc : bts->characteristics)
-								{
-									if (btsc.theUUID == INTELLI_ROCKS_DEVICE)
-									{
-										bt_Handle_DeviceData = btsc.ending_handle;
-										bDeviceData_WriteWithoutResponse = (btsc.properties & 0x04) == 0x04; // Write Without Response
-									}
-									else if (btsc.theUUID == INTELLI_ROCKS_COMMAND)
-									{
-										bt_Handle_RequestData = btsc.ending_handle;
-										bRequestData_WriteWithoutResponse = (btsc.properties & 0x04) == 0x04; // Write Without Response
-									}
-									else if (btsc.theUUID == INTELLI_ROCKS_DATA)
-										bt_Handle_ReturnData = btsc.ending_handle;
-									if (btsc.properties & 0x10) // Notify
-										buf[0] = BlueZ_HCI_GATT_EnableNotification(GoveeBTAddress, btsc.ending_handle, l2cap_socket);
-								}
-							if (bts->theUUID == GOVEE_AUTH_SERVICE)
-								for (auto& btsc : bts->characteristics)
-								{
-									if (btsc.theUUID == GOVEE_AUTH_WRITE)
-										bt_Handle_AuthWrite = btsc.ending_handle;
-									else if (btsc.theUUID == GOVEE_AUTH_NOTIFY)
-										bt_Handle_AuthNotify = btsc.ending_handle;
-									if (btsc.properties & 0x10) // Notify
-										buf[0] = BlueZ_HCI_GATT_EnableNotification(GoveeBTAddress, btsc.ending_handle, l2cap_socket);
-								}
-							if (bts->theUUID == TELINK_OTA_SERVICE)
-								for (auto& btsc : bts->characteristics)
-									if (btsc.properties & 0x10) // Notify
-										buf[0] = BlueZ_HCI_GATT_EnableNotification(GoveeBTAddress, btsc.ending_handle, l2cap_socket);
-						}
-
-						if (bt_Handle_AuthNotify != 0)
-						{
-							// The following made a read request to the AUTH_CONFIG handle, which resulted in a notification from the AUTH_NOTIFY handle with the 16 byte value of 0201000002010000000000000000000000000000
-							// it was in the Govee App and doesn't apper to be required for the authentication process, so I'm not sure what it's for, but here is the log of the interaction:
-							// [2026-05-21T11:38:19] [D0:35:33:33:44:03] ==> BT_ATT_OP_READ_REQ Handle: 0025 (AUTH_CONFIG)
-							// [2026-05-21T11:38:19] [D0:35:33:33:44:03] <== BT_ATT_OP_READ_RSP 0201000002010000000000000000000000000000
-#ifdef BT_AUTH_CONFIG_READ
-							struct __attribute__((__packed__)) { uint8_t opcode; uint16_t handle; } GATT_ReadRequestPacket = { BT_ATT_OP_READ_REQ, bt_Handle_AuthConfig };
-							if (ConsoleVerbosity > 1)
-							{
-								std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(GoveeBTAddress) << "] ==> BT_ATT_OP_READ_REQ Handle: ";
-								std::cout << std::hex << std::setfill('0') << std::setw(4) << GATT_ReadRequestPacket.handle;
-								std::cout << " (AUTH_CONFIG)" << std::endl;
 							}
-							if (-1 != send(l2cap_socket, &GATT_ReadRequestPacket, sizeof(GATT_ReadRequestPacket), 0))
+#endif // BT_GET_INFORMATION
+							std::array<uint8_t, 16> SessionKey{ 0 };
+							uint16_t bt_Handle_DeviceData(0);	// 494e5445-4c4c-495f-524f-434b535f2011
+							uint16_t bt_Handle_RequestData(0);	// 494e5445-4c4c-495f-524f-434b535f2012
+							uint16_t bt_Handle_ReturnData(0);	// 494e5445-4c4c-495f-524f-434b535f2013
+							uint16_t bt_Handle_AuthWrite(0);	// 00010203-0405-0607-0809-0a0b0c0d1910
+							uint16_t bt_Handle_AuthNotify(0);	// 02f00000-0000-0000-0000-00000000fe01
+							uint16_t bt_Handle_NordicRX(0);		// 6e400002-b5a3-f393-e0a9-e50e24dcca9e
+							uint16_t bt_Handle_NordicTX(0);		// 6e400003-b5a3-f393-e0a9-e50e24dcca9e
+							bool bDeviceData_WriteWithoutResponse(false); // 494e5445-4c4c-495f-524f-434b535f2011
+							bool bRequestData_WriteWithoutResponse(false); // 494e5445-4c4c-495f-524f-434b535f2012
+							// This loops through and enables notification on each of the Govee service handles
+							buf[0] = 0;
+							for (auto bts = BTServices.begin(); (bts != BTServices.end() && (buf[0] != BT_ATT_OP_ERROR_RSP)); bts++)
 							{
-								auto bufDataLen = recv(l2cap_socket, buf, sizeof(buf), 0);
-								if (bufDataLen > 1)
-								{
-									if (buf[0] == BT_ATT_OP_READ_RSP)
+								bt_uuid_t INTELLI_ROCKS_SERVICE; bt_uuid128_create(&INTELLI_ROCKS_SERVICE, { 0x49, 0x4e, 0x54, 0x45, 0x4c, 0x4c, 0x49, 0x5f, 0x52, 0x4f, 0x43, 0x4b, 0x53, 0x5f, 0x48, 0x57 });
+								bt_uuid_t INTELLI_ROCKS_DEVICE; bt_uuid128_create(&INTELLI_ROCKS_DEVICE,   { 0x49, 0x4e, 0x54, 0x45, 0x4c, 0x4c, 0x49, 0x5f, 0x52, 0x4f, 0x43, 0x4b, 0x53, 0x5f, 0x20, 0x11 });
+								bt_uuid_t INTELLI_ROCKS_COMMAND; bt_uuid128_create(&INTELLI_ROCKS_COMMAND, { 0x49, 0x4e, 0x54, 0x45, 0x4c, 0x4c, 0x49, 0x5f, 0x52, 0x4f, 0x43, 0x4b, 0x53, 0x5f, 0x20, 0x12 });
+								bt_uuid_t INTELLI_ROCKS_DATA; bt_uuid128_create(&INTELLI_ROCKS_DATA,       { 0x49, 0x4e, 0x54, 0x45, 0x4c, 0x4c, 0x49, 0x5f, 0x52, 0x4f, 0x43, 0x4b, 0x53, 0x5f, 0x20, 0x13 });
+								//bt_uuid_t INTELLI_ROCKS_14; bt_uuid128_create(&INTELLI_ROCKS_14,         { 0x49, 0x4e, 0x54, 0x45, 0x4c, 0x4c, 0x49, 0x5f, 0x52, 0x4f, 0x43, 0x4b, 0x53, 0x5f, 0x20, 0x14 });
+								bt_uuid_t GOVEE_AUTH_SERVICE; bt_uuid128_create(&GOVEE_AUTH_SERVICE, { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x19, 0x10 });
+								bt_uuid_t GOVEE_AUTH_NOTIFY;  bt_uuid128_create(&GOVEE_AUTH_NOTIFY,  { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x2b, 0x10 });
+								bt_uuid_t GOVEE_AUTH_WRITE;   bt_uuid128_create(&GOVEE_AUTH_WRITE,   { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x2b, 0x11 });
+								bt_uuid_t GOVEE_AUTH_CONFIG;  bt_uuid128_create(&GOVEE_AUTH_CONFIG,  { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x2b, 0x12 });
+								bt_uuid_t TELINK_OTA_SERVICE; bt_uuid128_create(&TELINK_OTA_SERVICE, { 0x02, 0xf0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xfe, 0x00 });
+								bt_uuid_t TELINK_OTA_C0;      bt_uuid128_create(&TELINK_OTA_C0,      { 0x02, 0xf0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0x00 });
+								bt_uuid_t TELINK_OTA_C1;      bt_uuid128_create(&TELINK_OTA_C1,      { 0x02, 0xf0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0x01 });
+								bt_uuid_t TELINK_OTA_C2;      bt_uuid128_create(&TELINK_OTA_C2,      { 0x02, 0xf0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0x02 });
+								bt_uuid_t TELINK_OTA_C3;      bt_uuid128_create(&TELINK_OTA_C3,      { 0x02, 0xf0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0x03 });
+								bt_uuid_t NORDIC_UART_SERVICE; bt_uuid128_create(&NORDIC_UART_SERVICE, { 0x6e, 0x40, 0x00, 0x01, 0xb5, 0xa3, 0xf3, 0x93, 0xe0, 0xa9, 0xe5, 0x0e, 0x24, 0xdc, 0xca, 0x9e });
+								bt_uuid_t NORDIC_UART_RX;      bt_uuid128_create(&NORDIC_UART_RX, { 0x6e, 0x40, 0x00, 0x02, 0xb5, 0xa3, 0xf3, 0x93, 0xe0, 0xa9, 0xe5, 0x0e, 0x24, 0xdc, 0xca, 0x9e });
+								bt_uuid_t NORDIC_UART_TX;      bt_uuid128_create(&NORDIC_UART_TX, { 0x6e, 0x40, 0x00, 0x03, 0xb5, 0xa3, 0xf3, 0x93, 0xe0, 0xa9, 0xe5, 0x0e, 0x24, 0xdc, 0xca, 0x9e });
+								if (bts->theUUID == INTELLI_ROCKS_SERVICE)
+									for (auto & btsc : bts->characteristics)
 									{
-										// Success: <== BT_ATT_OP_READ_RSP 0201000002010000000000000000000000000000
-										if (ConsoleVerbosity > 1)
+										if (btsc.theUUID == INTELLI_ROCKS_DEVICE)
 										{
-											std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(GoveeBTAddress) << "] <== BT_ATT_OP_READ_RSP ";
-											for (auto index = 1; index < bufDataLen; index++)
-												std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(buf[index]);
-											std::cout << std::endl;
+											bt_Handle_DeviceData = btsc.ending_handle;
+											bDeviceData_WriteWithoutResponse = (btsc.properties & 0x04) == 0x04; // Write Without Response
 										}
+										else if (btsc.theUUID == INTELLI_ROCKS_COMMAND)
+										{
+											bt_Handle_RequestData = btsc.ending_handle;
+											bRequestData_WriteWithoutResponse = (btsc.properties & 0x04) == 0x04; // Write Without Response
+										}
+										else if (btsc.theUUID == INTELLI_ROCKS_DATA)
+											bt_Handle_ReturnData = btsc.ending_handle;
+										if (btsc.properties & 0x10) // Notify
+											buf[0] = BlueZ_HCI_GATT_EnableNotification(TheBTAddress, btsc.ending_handle, l2cap_socket);
 									}
-									else if (buf[0] == BT_ATT_OP_HANDLE_VAL_NOT)
+								if (bts->theUUID == GOVEE_AUTH_SERVICE)
+									for (auto& btsc : bts->characteristics)
 									{
-										struct __attribute__((__packed__)) bt_handle_value { uint8_t opcode;  uint16_t handle; uint8_t value[20]; } *data = (bt_handle_value*)&(buf[0]);
-										if (ConsoleVerbosity > 1)
+										if (btsc.theUUID == GOVEE_AUTH_WRITE)
+											bt_Handle_AuthWrite = btsc.ending_handle;
+										else if (btsc.theUUID == GOVEE_AUTH_NOTIFY)
+											bt_Handle_AuthNotify = btsc.ending_handle;
+										if (btsc.properties & 0x10) // Notify
+											buf[0] = BlueZ_HCI_GATT_EnableNotification(TheBTAddress, btsc.ending_handle, l2cap_socket);
+									}
+								if (bts->theUUID == TELINK_OTA_SERVICE)
+									for (auto& btsc : bts->characteristics)
+										if (btsc.properties & 0x10) // Notify
+											buf[0] = BlueZ_HCI_GATT_EnableNotification(TheBTAddress, btsc.ending_handle, l2cap_socket);
+								if (bts->theUUID == NORDIC_UART_SERVICE)
+									for (auto& btsc : bts->characteristics)
+									{
+										if (btsc.theUUID == NORDIC_UART_RX)
+											bt_Handle_NordicRX = btsc.ending_handle;
+										if (btsc.theUUID == NORDIC_UART_TX)
+											bt_Handle_NordicTX = btsc.ending_handle;
+										if (btsc.properties & 0x10) // Notify
+											buf[0] = BlueZ_HCI_GATT_EnableNotification(TheBTAddress, btsc.ending_handle, l2cap_socket);
+									}
+							}
+
+							if (bt_Handle_AuthNotify != 0) // Govee Devices with encryption enabled have an AUTH_NOTIFY handle
+							{
+								// The following made a read request to the AUTH_CONFIG handle, which resulted in a notification from the AUTH_NOTIFY handle with the 16 byte value of 0201000002010000000000000000000000000000
+								// it was in the Govee App and doesn't apper to be required for the authentication process, so I'm not sure what it's for, but here is the log of the interaction:
+								// [2026-05-21T11:38:19] [D0:35:33:33:44:03] ==> BT_ATT_OP_READ_REQ Handle: 0025 (AUTH_CONFIG)
+								// [2026-05-21T11:38:19] [D0:35:33:33:44:03] <== BT_ATT_OP_READ_RSP 0201000002010000000000000000000000000000
+#ifdef BT_AUTH_CONFIG_READ
+								struct __attribute__((__packed__)) { uint8_t opcode; uint16_t handle; } GATT_ReadRequestPacket = { BT_ATT_OP_READ_REQ, bt_Handle_AuthConfig };
+								if (ConsoleVerbosity > 1)
+								{
+									std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] ==> BT_ATT_OP_READ_REQ Handle: ";
+									std::cout << std::hex << std::setfill('0') << std::setw(4) << GATT_ReadRequestPacket.handle;
+									std::cout << " (AUTH_CONFIG)" << std::endl;
+								}
+								if (-1 != send(l2cap_socket, &GATT_ReadRequestPacket, sizeof(GATT_ReadRequestPacket), 0))
+								{
+									auto bufDataLen = recv(l2cap_socket, buf, sizeof(buf), 0);
+									if (bufDataLen > 1)
+									{
+										if (buf[0] == BT_ATT_OP_READ_RSP)
 										{
-											std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(GoveeBTAddress) << "] <== BT_ATT_OP_HANDLE_VAL_NOT";
-											std::cout << " Handle: " << std::hex << std::setfill('0') << std::setw(4) << data->handle;
-										}
-										if (data->handle == bt_Handle_AuthNotify)
-										{
-											std::cout << " Auth Value: ";
-											for (auto& iterator : data->value)
-												std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(iterator);
-										}
-										else
-										{
+											// Success: <== BT_ATT_OP_READ_RSP 0201000002010000000000000000000000000000
 											if (ConsoleVerbosity > 1)
 											{
-												std::cout << " Value: ";
-												for (auto index = std::size_t(0); index < sizeof(data->value) / sizeof(data->value[0]); index++)
-													std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(data->value[index]);
+												std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== BT_ATT_OP_READ_RSP ";
+												for (auto index = 1; index < bufDataLen; index++)
+													std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(buf[index]);
+												std::cout << std::endl;
 											}
 										}
-										if (ConsoleVerbosity > 1)
-											std::cout << std::endl;
-									}
-									else if (buf[0] == BT_ATT_OP_ERROR_RSP)
-									{
-										struct __attribute__((__packed__)) bt_error { uint8_t opcode; uint8_t req_opcode; uint16_t handle; uint8_t errcode; } *result = (bt_error*)&(buf[0]);
-										if (ConsoleVerbosity > 1)
+										else if (buf[0] == BT_ATT_OP_HANDLE_VAL_NOT)
 										{
-											// 01 0a 0000 04
-											std::cout << "[                   ] [                 ] <== BT_ATT_OP_ERROR_RSP";
-											std::cout << " Req Opcode: " << std::hex << std::setw(2) << std::setfill('0') << unsigned(result->req_opcode);
-											std::cout << " Handle: " << std::hex << std::setw(4) << std::setfill('0') << result->handle;
-											std::cout << " Error: " << std::dec << unsigned(result->errcode);
-											std::cout << std::endl;
-											std::cout << "[                   ] [                 ] <== ";
+											struct __attribute__((__packed__)) bt_handle_value { uint8_t opcode;  uint16_t handle; uint8_t value[20]; } *data = (bt_handle_value*)&(buf[0]);
+											if (ConsoleVerbosity > 1)
+											{
+												std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== BT_ATT_OP_HANDLE_VAL_NOT";
+												std::cout << " Handle: " << std::hex << std::setfill('0') << std::setw(4) << data->handle;
+											}
+											if (data->handle == bt_Handle_AuthNotify)
+											{
+												std::cout << " Auth Value: ";
+												for (auto& iterator : data->value)
+													std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(iterator);
+											}
+											else
+											{
+												if (ConsoleVerbosity > 1)
+												{
+													std::cout << " Value: ";
+													for (auto index = std::size_t(0); index < sizeof(data->value) / sizeof(data->value[0]); index++)
+														std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(data->value[index]);
+												}
+											}
+											if (ConsoleVerbosity > 1)
+												std::cout << std::endl;
+										}
+										else if (buf[0] == BT_ATT_OP_ERROR_RSP)
+										{
+											struct __attribute__((__packed__)) bt_error { uint8_t opcode; uint8_t req_opcode; uint16_t handle; uint8_t errcode; } *result = (bt_error*)&(buf[0]);
+											if (ConsoleVerbosity > 1)
+											{
+												// 01 0a 0000 04
+												std::cout << "[                   ] [                 ] <== BT_ATT_OP_ERROR_RSP";
+												std::cout << " Req Opcode: " << std::hex << std::setw(2) << std::setfill('0') << unsigned(result->req_opcode);
+												std::cout << " Handle: " << std::hex << std::setw(4) << std::setfill('0') << result->handle;
+												std::cout << " Error: " << std::dec << unsigned(result->errcode);
+												std::cout << std::endl;
+												std::cout << "[                   ] [                 ] <== ";
+												for (auto index = 0; index < bufDataLen; index++)
+													std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(buf[index]);
+												std::cout << std::endl;
+											}
+										}
+										else if (ConsoleVerbosity > 1)
+										{
+											std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== ";
 											for (auto index = 0; index < bufDataLen; index++)
 												std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(buf[index]);
 											std::cout << std::endl;
 										}
 									}
-									else if (ConsoleVerbosity > 1)
+									else if (bufDataLen == 1)
 									{
-										std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(GoveeBTAddress) << "] <== ";
-										for (auto index = 0; index < bufDataLen; index++)
-											std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(buf[index]);
-										std::cout << std::endl;
+										if (ConsoleVerbosity > 1)
+											std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== No Response bufDataLen == 1 (0x" << std::hex << std::setfill('0') << std::setw(2) << buf[0] << ")" << std::endl;
 									}
+									else if (ConsoleVerbosity > 1)
+										std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== No Response bufDataLen < 0" << std::endl;
 								}
-								else if (bufDataLen == 1)
-								{
-									if (ConsoleVerbosity > 1)
-										std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(GoveeBTAddress) << "] <== No Response bufDataLen == 1 (0x" << std::hex << std::setfill('0') << std::setw(2) << buf[0] << ")" << std::endl;
-								}
-								else if (ConsoleVerbosity > 1)
-									std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(GoveeBTAddress) << "] <== No Response bufDataLen < 0" << std::endl;
-							}
 #endif // BT_AUTH_CONFIG_READ
 
-							// According to what I understand from https://github.com/NHaag87/govee-api/blob/main/API_documentation/H5105_protocol.md
-							// I want to create a write packet that the first two bytes of the buffer are 0xe7, 0x01 and the remaining 14 bytes of the buffer are 0x00, 
-							// then encrypt the first 16 bytes of the buffer with AES-128-ECB using the hardcoded PSK, and then encrypt the last 4 bytes of the buffer with RC4 using the same PSK. 
-							// The resulting 20 byte buffer is what I write to the Govee device as TX1 on the AUTH_WRITE GATT handle to enable encryption for subsequent communication.
-							// I should then recieve data on the AUTH_NOTIFY GATT handle that I can decrypt with RC4 using the same PSK to confirm that encryption is enabled, and then
-							// I can encrypt my commands with AES-128-ECB and RC4 as described above and write them to the AUTH_WRITE GATT handle.
-							// the author refers to CCCDS. I had to look it up. 
-							// In Bluetooth Low Energy (BLE), the Client Characteristic Configuration Descriptor (CCCD) is a 2‑byte attribute that 
-							// controls whether a characteristic’s value is sent as a notification or indication to a client. Each bonded device 
-							// has its own CCCD value, and reads/writes only affect that client’s configuration
-							GATT_DataPacket TX1 = { BT_ATT_OP_WRITE_CMD, bt_Handle_AuthWrite, {0xe7, 0x01} };
-							if (ConsoleVerbosity > 1)
-							{
-								std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(GoveeBTAddress) << "] ==> BT_ATT_OP_WRITE_CMD      Handle: ";
-								std::cout << std::hex << std::setfill('0') << std::setw(4) << TX1.handle << " Value: ";
-								for (auto& iterator : TX1.buf)
-									std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(iterator);
-								std::cout << " (TX1)" << std::endl;
-							}
-							GATT_DataPacketEncrypt(PreSharedKey, TX1);
-							if (-1 != send(l2cap_socket, &TX1, sizeof(TX1), 0))
-							{
-								bool bWaitingForSessionKeyResponse = true;
-								int RetryCount(4);
-								while (bWaitingForSessionKeyResponse && RetryCount > 0)
+								// According to what I understand from https://github.com/NHaag87/govee-api/blob/main/API_documentation/H5105_protocol.md
+								// I want to create a write packet that the first two bytes of the buffer are 0xe7, 0x01 and the remaining 14 bytes of the buffer are 0x00, 
+								// then encrypt the first 16 bytes of the buffer with AES-128-ECB using the hardcoded PSK, and then encrypt the last 4 bytes of the buffer with RC4 using the same PSK. 
+								// The resulting 20 byte buffer is what I write to the Govee device as TX1 on the AUTH_WRITE GATT handle to enable encryption for subsequent communication.
+								// I should then recieve data on the AUTH_NOTIFY GATT handle that I can decrypt with RC4 using the same PSK to confirm that encryption is enabled, and then
+								// I can encrypt my commands with AES-128-ECB and RC4 as described above and write them to the AUTH_WRITE GATT handle.
+								// the author refers to CCCDS. I had to look it up. 
+								// In Bluetooth Low Energy (BLE), the Client Characteristic Configuration Descriptor (CCCD) is a 2‑byte attribute that 
+								// controls whether a characteristic’s value is sent as a notification or indication to a client. Each bonded device 
+								// has its own CCCD value, and reads/writes only affect that client’s configuration
+								GATT_DataPacket TX1 = { BT_ATT_OP_WRITE_CMD, bt_Handle_AuthWrite, {0xe7, 0x01} };
+								if (ConsoleVerbosity > 1)
 								{
-									auto bufDataLen = recv(l2cap_socket, buf, sizeof(buf), 0);
-									RetryCount--;
-									if (bufDataLen > 1)
+									std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] ==> BT_ATT_OP_WRITE_CMD      Handle: ";
+									std::cout << std::hex << std::setfill('0') << std::setw(4) << TX1.handle << " Value: ";
+									for (auto& iterator : TX1.buf)
+										std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(iterator);
+									std::cout << " (TX1)" << std::endl;
+								}
+								GATT_DataPacketEncrypt(PreSharedKey, TX1);
+								if (-1 != send(l2cap_socket, &TX1, sizeof(TX1), 0))
+								{
+									bool bWaitingForSessionKeyResponse = true;
+									int RetryCount(4);
+									while (bWaitingForSessionKeyResponse && RetryCount > 0)
 									{
-										if (buf[0] == BT_ATT_OP_WRITE_RSP)
+										auto bufDataLen = recv(l2cap_socket, buf, sizeof(buf), 0);
+										RetryCount--;
+										if (bufDataLen > 1)
 										{
-											if (ConsoleVerbosity > 1)
-												std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(GoveeBTAddress) << "] <== BT_ATT_OP_WRITE_RSP" << std::endl;
-										}
-										else if (buf[0] == BT_ATT_OP_HANDLE_VAL_NOT)
-										{
-											GATT_DataPacket *data = (GATT_DataPacket*)&(buf[0]);
-											GATT_DataPacketDecrypt(PreSharedKey, *data);
-											if (ConsoleVerbosity > 1)
+											if (buf[0] == BT_ATT_OP_WRITE_RSP)
 											{
-												std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(GoveeBTAddress) << "] <== BT_ATT_OP_HANDLE_VAL_NOT";
-												std::cout << " Handle: " << std::hex << std::setfill('0') << std::setw(4) << data->handle;
-												std::cout << " Value: ";
-												for (auto& iterator : data->buf)
-													std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(iterator);
+												if (ConsoleVerbosity > 1)
+													std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== BT_ATT_OP_WRITE_RSP" << std::endl;
 											}
-											if (data->handle == bt_Handle_AuthNotify)
+											else if (buf[0] == BT_ATT_OP_HANDLE_VAL_NOT)
 											{
-												assert(data->buf[0] == 0xE7 && data->buf[1] == 0x01);
-												for (auto index = 0; index < 16; index++)
-													SessionKey[index] = data->buf[2 + index];
+												GATT_DataPacket *data = (GATT_DataPacket*)&(buf[0]);
+												GATT_DataPacketDecrypt(PreSharedKey, *data);
 												if (ConsoleVerbosity > 1)
 												{
-													std::cout << " (RX1) (SessionKey: ";
-													for (auto& iterator : SessionKey)
+													std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== BT_ATT_OP_HANDLE_VAL_NOT";
+													std::cout << " Handle: " << std::hex << std::setfill('0') << std::setw(4) << data->handle;
+													std::cout << " Value: ";
+													for (auto& iterator : data->buf)
 														std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(iterator);
-													std::cout << ")";
 												}
-												bWaitingForSessionKeyResponse = false;
-											}
-											if (ConsoleVerbosity > 1)
-												std::cout << std::endl;
-										}
-									}
-									else if (bufDataLen == 1)
-									{
-										if (ConsoleVerbosity > 1)
-											std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(GoveeBTAddress) << "] <== No Response bufDataLen == 1 (0x" << std::hex << std::setfill('0') << std::setw(2) << buf[0] << ")" << std::endl;
-									}
-									else
-									{
-										if (ConsoleVerbosity > 1)
-										{
-											std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(GoveeBTAddress) << "] <== No Response (0 bytes)" << std::endl;
-											std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(GoveeBTAddress) << "] <== Error: " << std::strerror(errno) << std::endl;
-											std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(GoveeBTAddress) << "] <== Retrying..." << std::endl;
-										}
-									}
-								}
-							}
-							GATT_DataPacket TX2 = { BT_ATT_OP_WRITE_CMD, bt_Handle_AuthWrite, {0xe7, 0x02} };
-							if (ConsoleVerbosity > 1)
-							{
-								std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(GoveeBTAddress) << "] ==> BT_ATT_OP_WRITE_CMD      Handle: ";
-								std::cout << std::hex << std::setfill('0') << std::setw(4) << TX2.handle << " Value: ";
-								for (auto& iterator : TX2.buf)
-									std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(iterator);
-								std::cout << " (TX2)" << std::endl;
-							}
-							GATT_DataPacketEncrypt(PreSharedKey, TX2);
-							if (-1 != send(l2cap_socket, &TX2, sizeof(TX2), 0))
-							{
-								bool bWaitingForSessionKeyResponse = true;
-								int RetryCount(4);
-								while (bWaitingForSessionKeyResponse && RetryCount > 0)
-								{
-									auto bufDataLen = recv(l2cap_socket, buf, sizeof(buf), 0);
-									RetryCount--;
-									if (bufDataLen > 1)
-									{
-										if (buf[0] == BT_ATT_OP_WRITE_RSP)
-										{
-											if (ConsoleVerbosity > 1)
-												std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(GoveeBTAddress) << "] <== BT_ATT_OP_WRITE_RSP" << std::endl;
-										}
-										else if (buf[0] == BT_ATT_OP_HANDLE_VAL_NOT)
-										{
-											GATT_DataPacket* data = (GATT_DataPacket*)&(buf[0]);
-											GATT_DataPacketDecrypt(PreSharedKey, *data);
-											if (ConsoleVerbosity > 1)
-											{
-												std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(GoveeBTAddress) << "] <== BT_ATT_OP_HANDLE_VAL_NOT";
-												std::cout << " Handle: " << std::hex << std::setfill('0') << std::setw(4) << data->handle;
-												std::cout << " Value: ";
-												for (auto& iterator : data->buf)
-													std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(iterator);
-											}
-											if (data->handle == bt_Handle_AuthNotify)
-											{
-												bWaitingForSessionKeyResponse = false;
+												if (data->handle == bt_Handle_AuthNotify)
+												{
+													assert(data->buf[0] == 0xE7 && data->buf[1] == 0x01);
+													for (auto index = 0; index < 16; index++)
+														SessionKey[index] = data->buf[2 + index];
+													if (ConsoleVerbosity > 1)
+													{
+														std::cout << " (RX1) (SessionKey: ";
+														for (auto& iterator : SessionKey)
+															std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(iterator);
+														std::cout << ")";
+													}
+													bWaitingForSessionKeyResponse = false;
+												}
 												if (ConsoleVerbosity > 1)
-													std::cout << " (RX2)";
+													std::cout << std::endl;
 											}
+										}
+										else if (bufDataLen == 1)
+										{
 											if (ConsoleVerbosity > 1)
-												std::cout << std::endl;
+												std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== No Response bufDataLen == 1 (0x" << std::hex << std::setfill('0') << std::setw(2) << buf[0] << ")" << std::endl;
+										}
+										else
+										{
+											if (ConsoleVerbosity > 1)
+											{
+												std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== No Response (0 bytes)" << std::endl;
+												std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== Error: " << std::strerror(errno) << std::endl;
+												std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== Retrying..." << std::endl;
+											}
 										}
 									}
-									else if (bufDataLen == 1)
+								}
+								GATT_DataPacket TX2 = { BT_ATT_OP_WRITE_CMD, bt_Handle_AuthWrite, {0xe7, 0x02} };
+								if (ConsoleVerbosity > 1)
+								{
+									std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] ==> BT_ATT_OP_WRITE_CMD      Handle: ";
+									std::cout << std::hex << std::setfill('0') << std::setw(4) << TX2.handle << " Value: ";
+									for (auto& iterator : TX2.buf)
+										std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(iterator);
+									std::cout << " (TX2)" << std::endl;
+								}
+								GATT_DataPacketEncrypt(PreSharedKey, TX2);
+								if (-1 != send(l2cap_socket, &TX2, sizeof(TX2), 0))
+								{
+									bool bWaitingForSessionKeyResponse = true;
+									int RetryCount(4);
+									while (bWaitingForSessionKeyResponse && RetryCount > 0)
 									{
-										if (ConsoleVerbosity > 1)
-											std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(GoveeBTAddress) << "] <== No Response bufDataLen == 1 (0x" << std::hex << std::setfill('0') << std::setw(2) << buf[0] << ")" << std::endl;
-									}
-									else
-									{
-										if (ConsoleVerbosity > 1)
+										auto bufDataLen = recv(l2cap_socket, buf, sizeof(buf), 0);
+										RetryCount--;
+										if (bufDataLen > 1)
 										{
-											std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(GoveeBTAddress) << "] <== No Response (0 bytes)" << std::endl;
-											std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(GoveeBTAddress) << "] <== Error: " << std::strerror(errno) << std::endl;
-											std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(GoveeBTAddress) << "] <== Retrying..." << std::endl;
+											if (buf[0] == BT_ATT_OP_WRITE_RSP)
+											{
+												if (ConsoleVerbosity > 1)
+													std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== BT_ATT_OP_WRITE_RSP" << std::endl;
+											}
+											else if (buf[0] == BT_ATT_OP_HANDLE_VAL_NOT)
+											{
+												GATT_DataPacket* data = (GATT_DataPacket*)&(buf[0]);
+												GATT_DataPacketDecrypt(PreSharedKey, *data);
+												if (ConsoleVerbosity > 1)
+												{
+													std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== BT_ATT_OP_HANDLE_VAL_NOT";
+													std::cout << " Handle: " << std::hex << std::setfill('0') << std::setw(4) << data->handle;
+													std::cout << " Value: ";
+													for (auto& iterator : data->buf)
+														std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(iterator);
+												}
+												if (data->handle == bt_Handle_AuthNotify)
+												{
+													bWaitingForSessionKeyResponse = false;
+													if (ConsoleVerbosity > 1)
+														std::cout << " (RX2)";
+												}
+												if (ConsoleVerbosity > 1)
+													std::cout << std::endl;
+											}
+										}
+										else if (bufDataLen == 1)
+										{
+											if (ConsoleVerbosity > 1)
+												std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== No Response bufDataLen == 1 (0x" << std::hex << std::setfill('0') << std::setw(2) << buf[0] << ")" << std::endl;
+										}
+										else
+										{
+											if (ConsoleVerbosity > 1)
+											{
+												std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== No Response (0 bytes)" << std::endl;
+												std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== Error: " << std::strerror(errno) << std::endl;
+												std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== Retrying..." << std::endl;
+											}
 										}
 									}
 								}
 							}
-						}
 
-						std::queue<GATT_DataPacket> WritePacketQueue;
+							std::queue<GATT_DataPacket> WritePacketQueue;
+							if (ConnectedThermometerType == ThermometerType::RUUVI) // This is where I read the interactive device characteristics before I start a buld download
+							{
+								std::queue<GATT_ReadPacket> ReadPacketQueue;
+								bt_uuid_t DEVICE_INFORMATION_SERVICE; bt_uuid16_create(&DEVICE_INFORMATION_SERVICE, 0x180A);
+								bt_uuid_t MANUFACTURER_NAME_STRING; bt_uuid16_create(&MANUFACTURER_NAME_STRING, 0x2A29);
+								bt_uuid_t MODEL_NUMBER_STRING; bt_uuid16_create(&MODEL_NUMBER_STRING, 0x2A24);
+								bt_uuid_t SERIAL_NUMBER_STRING; bt_uuid16_create(&SERIAL_NUMBER_STRING, 0x2A25);
+								bt_uuid_t FIRMWARE_REVISION_STRING; bt_uuid16_create(&FIRMWARE_REVISION_STRING, 0x2A26);
+								bt_uuid_t HARDWARE_REVISION_STRING; bt_uuid16_create(&HARDWARE_REVISION_STRING, 0x2A27);
+								for (auto bts = BTServices.begin(); (bts != BTServices.end() && (buf[0] != BT_ATT_OP_ERROR_RSP)); bts++)
+									if (bts->theUUID == DEVICE_INFORMATION_SERVICE)
+										for (auto& btsc : bts->characteristics)
+											if (btsc.theUUID == MANUFACTURER_NAME_STRING || btsc.theUUID == MODEL_NUMBER_STRING || btsc.theUUID == SERIAL_NUMBER_STRING || btsc.theUUID == FIRMWARE_REVISION_STRING || btsc.theUUID == HARDWARE_REVISION_STRING)
+												ReadPacketQueue.push({ BT_ATT_OP_READ_REQ, btsc.ending_handle });
+								while (!ReadPacketQueue.empty())
+								{
+									auto pkt = ReadPacketQueue.front();
+									if (ConsoleVerbosity > 1)
+										std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] ==> BT_ATT_OP_READ_REQ" << " Handle: " << std::hex << std::setfill('0') << std::setw(4) << pkt.handle << std::endl;
+									if (-1 == send(l2cap_socket, &pkt, sizeof(pkt), 0))
+									{
+										buf[0] = BT_ATT_OP_ERROR_RSP;
+										std::cout << "[                   ] [" << ba2string(TheBTAddress) << "]" << ConsoleRed << " <== BT_ATT_OP_ERROR_RSP" << ConsoleReset << std::endl;
+										break;
+									}
+									else
+									{
+										ReadPacketQueue.pop();
+										auto bufDataLen = recv(l2cap_socket, buf, sizeof(buf), 0);
+										if (bufDataLen > 0)
+										{
+											if (buf[0] == BT_ATT_OP_READ_RSP)
+											{
+												if (ConsoleVerbosity > 1)
+												{
+													std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== BT_ATT_OP_READ_RSP";
+													std::cout << " Value: ";
+												}
+												if (ConsoleVerbosity > 2)
+												{
+													for (auto index = 1; index < bufDataLen; index++)
+														std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(buf[index]);
+													std::cout << " : ";
+												}
+												if (ConsoleVerbosity > 1)
+												{
+													for (auto index = 1; index < bufDataLen; index++)
+														std::cout << char(buf[index]);
+													std::cout << std::endl;
+												}
+											}
+										}
+									}
+								}
+								if (bt_Handle_NordicRX != 0)
+								{
+									GATT_DataPacket MyRequest({ static_cast<uint8_t>(BT_ATT_OP_WRITE_CMD), bt_Handle_NordicRX,{ 0x3A, 0x3A, 0x11 } });
+									time(&TimeDownloadStart);
+									time_t TimeDownloadOld(TimeDownloadStart - (3600 * 24 * 10)); // 10 days ago
+									//time_t TimeDownloadOld(TimeDownloadStart - (3600)); // 1 hour ago
+									if (TheDevice.GetLastDownload() > TimeDownloadOld)
+										TimeDownloadOld = TheDevice.GetLastDownload();
+									MyRequest.buf[3] = (uint8_t)((TimeDownloadStart >> 24U) & 0xFFU); // from re_log_write_timestamp https://github.com/ruuvi/ruuvi.endpoints.c/blob/5a0cf2428d816740b01cb4403b75575eff78b9a3/src/ruuvi_endpoints.c#L126
+									MyRequest.buf[4] = (uint8_t)((TimeDownloadStart >> 16U) & 0xFFU);
+									MyRequest.buf[5] = (uint8_t)((TimeDownloadStart >> 8U) & 0xFFU);
+									MyRequest.buf[6] = (uint8_t)(TimeDownloadStart & 0xFFU);
+									MyRequest.buf[7] = (uint8_t)((TimeDownloadOld >> 24U) & 0xFFU);
+									MyRequest.buf[8] = (uint8_t)((TimeDownloadOld >> 16U) & 0xFFU);
+									MyRequest.buf[9] = (uint8_t)((TimeDownloadOld >> 8U) & 0xFFU);
+									MyRequest.buf[10] = (uint8_t)(TimeDownloadOld & 0xFFU);
+									WritePacketQueue.push(MyRequest);
+								}
+							}
+							else // ConnectedThermometerType == ThermometerType::GOVEE (One of the many types of Govee devices)
+							{
 #ifdef DEBUG
 #define TEST_COMMANDS
 #endif
 #ifdef TEST_COMMANDS
-						for (auto command = uint8_t(0); command < uint8_t(0x10); command++)
-							WritePacketQueue.push({ static_cast<uint8_t>(BT_ATT_OP_WRITE_REQ), bt_Handle_DeviceData, {0xaa, command} });
-						WritePacketQueue.push({ static_cast<uint8_t>(BT_ATT_OP_WRITE_REQ), bt_Handle_RequestData, {0x33, 0x02} });
+								for (auto command = uint8_t(0); command < uint8_t(0x10); command++)
+									WritePacketQueue.push({ static_cast<uint8_t>(BT_ATT_OP_WRITE_REQ), bt_Handle_DeviceData, {0xaa, command} });
+								WritePacketQueue.push({ static_cast<uint8_t>(BT_ATT_OP_WRITE_REQ), bt_Handle_RequestData, {0x33, 0x02} });
 #else
-						WritePacketQueue.push({ static_cast<uint8_t>(bDeviceData_WriteWithoutResponse ? BT_ATT_OP_WRITE_CMD : BT_ATT_OP_WRITE_REQ), bt_Handle_DeviceData, {0xaa, 0x08} }); // Request battery level
-						WritePacketQueue.push({ static_cast<uint8_t>(bDeviceData_WriteWithoutResponse ? BT_ATT_OP_WRITE_CMD : BT_ATT_OP_WRITE_REQ), bt_Handle_DeviceData, {0xaa, 0x0c} }); // Request Request MAC address and serial
-						WritePacketQueue.push({ static_cast<uint8_t>(bDeviceData_WriteWithoutResponse ? BT_ATT_OP_WRITE_CMD : BT_ATT_OP_WRITE_REQ), bt_Handle_DeviceData, {0xaa, 0x0d} }); // Request Hardware Version
-						WritePacketQueue.push({ static_cast<uint8_t>(bDeviceData_WriteWithoutResponse ? BT_ATT_OP_WRITE_CMD : BT_ATT_OP_WRITE_REQ), bt_Handle_DeviceData, {0xaa, 0x0e} }); // Request Firmware Version
+								WritePacketQueue.push({ static_cast<uint8_t>(bDeviceData_WriteWithoutResponse ? BT_ATT_OP_WRITE_CMD : BT_ATT_OP_WRITE_REQ), bt_Handle_DeviceData, {0xaa, 0x08} }); // Request battery level
+								WritePacketQueue.push({ static_cast<uint8_t>(bDeviceData_WriteWithoutResponse ? BT_ATT_OP_WRITE_CMD : BT_ATT_OP_WRITE_REQ), bt_Handle_DeviceData, {0xaa, 0x0c} }); // Request Request MAC address and serial
+								WritePacketQueue.push({ static_cast<uint8_t>(bDeviceData_WriteWithoutResponse ? BT_ATT_OP_WRITE_CMD : BT_ATT_OP_WRITE_REQ), bt_Handle_DeviceData, {0xaa, 0x0d} }); // Request Hardware Version
+								WritePacketQueue.push({ static_cast<uint8_t>(bDeviceData_WriteWithoutResponse ? BT_ATT_OP_WRITE_CMD : BT_ATT_OP_WRITE_REQ), bt_Handle_DeviceData, {0xaa, 0x0e} }); // Request Firmware Version
 #endif
 
-						GATT_DataPacket MyRequest({ static_cast<uint8_t>(bRequestData_WriteWithoutResponse ? BT_ATT_OP_WRITE_CMD : BT_ATT_OP_WRITE_REQ), bt_Handle_RequestData, {0x33, 0x01} });
-						time(&TimeDownloadStart);
-						TimeDownloadStart = (TimeDownloadStart / 60) * 60; // trick to align time on minute interval
-						uint16_t DataPointsToRequest = 0xffff;
-						if (((TimeDownloadStart - TheDevice.GetLastDownload()) / 60) < 0xffff)
-							DataPointsToRequest = uint16_t((TimeDownloadStart - TheDevice.GetLastDownload()) / 60);
+								GATT_DataPacket MyRequest({ static_cast<uint8_t>(bRequestData_WriteWithoutResponse ? BT_ATT_OP_WRITE_CMD : BT_ATT_OP_WRITE_REQ), bt_Handle_RequestData, {0x33, 0x01} });
+								time(&TimeDownloadStart);
+								TimeDownloadStart = (TimeDownloadStart / 60) * 60; // trick to align time on minute interval
+								uint16_t DataPointsToRequest = 0xffff;
+								if (((TimeDownloadStart - TheDevice.GetLastDownload()) / 60) < 0xffff)
+									DataPointsToRequest = uint16_t((TimeDownloadStart - TheDevice.GetLastDownload()) / 60);
 #ifdef DEBUG
-						DataPointsToRequest = 123; // this saves a huge amount of time
+								DataPointsToRequest = 123; // this saves a huge amount of time
 #endif // DEBUG
-						MyRequest.buf[2] = uint8_t(DataPointsToRequest >> 8);
-						MyRequest.buf[3] = uint8_t(DataPointsToRequest);
-						MyRequest.buf[4] = uint8_t(0x00);
-						MyRequest.buf[5] = uint8_t(0x01);
-						WritePacketQueue.push(MyRequest);
-
-						//WritePacketQueue.push({ BT_ATT_OP_WRITE_REQ, bt_Handle_RequestData, {0x33,0x01,0x3d,0xee,0x00,0x01,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xe0} });
-						//WritePacketQueue.push({ BT_ATT_OP_WRITE_REQ, bt_Handle_RequestData, {0x33,0x01,0x70,0x81,0x00,0x01,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xc2} });
-						// The following while loop attempts to read from the non-blocking socket.
-						// As long as the read call simply times out, we sleep for 100 microseconds and try again.
-							//WritePacketQueue.push({ BT_ATT_OP_WRITE_REQ, 0x0035, {0xaa,0x0e,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xa4} });
-							//WritePacketQueue.push({ BT_ATT_OP_WRITE_REQ, 0x0035, {0xaa,0x0e,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xa4} });
-							//WritePacketQueue.push({ BT_ATT_OP_WRITE_REQ, 0x0035, {0xaa,0x0d,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xa7} });
-							//WritePacketQueue.push({ BT_ATT_OP_WRITE_REQ, 0x0035, {0x33,0x10,0x59,0x77,0xaa,0x01,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xa6} });
-						// For each of the above, I got both a write response and a handle notification from handle 0x0035
-							//WritePacketQueue.push({ BT_ATT_OP_WRITE_REQ, 0x002d, {0x33,0x02,0x00,0x81,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x31} });
-							//WritePacketQueue.push({ BT_ATT_OP_WRITE_REQ, 0x002d, {0x33,0x01,0x3d,0xee,0x00,0x01,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xe0} });
-						// For each of the above, I got both a write response and a handle notification from handle 0x002d
-						// then I get 89 notifications on handle 0x0031
-						// The first three handle 0x0031 packets have values:
-						// Value: 3dee021250020e67020e65020e65020e66020e66
-						// Value: 3de8020e68020e66020e66020e66020e65020e66
-						// Value: 3de2020e64020e6602124d02124f02124c020e5f
-						// I'm guessing that the last packet send a command 0x3301 followed by a starting address of 0x3dee and a finishing address of 0x0001
-						// I had data in my app from about 11 days ago, and if this data is stored in minute increments, 3dee = 15854, and 1584/60/24 = 11 days
-						//	WritePacketQueue.push({ BT_ATT_OP_WRITE_REQ, 0x002d, {0xaa,0x01,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xab} });
-						// After that, I got 6 more notifications, then a write response, and then 113 notifications
-						//	WritePacketQueue.push({ BT_ATT_OP_WRITE_REQ, 0x002d, {0xaa,0x01,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xab} });
-						// After that, I got 5 more notifications, then a write response, and then 92 notifications
-						// This patern kept up with notifications on handle 0x0031 until the value counted down to zero.
-						// Here's the last three Value Notifications:
-						// Value: 000e016377016377016377016377016377016377
-						// Value: 0008016377016377016377016377016377016377
-						// Value: 0002016377015f8fffffffffffffffffffffffff
-						// Then there was a notification on handle 0x002d
-						// Value: ee010a53000000000000000000000000000000b6
-						// There were 2644 Notification packets on Handle 31,
-						bool bDownloadInProgress(true);
-						while (bDownloadInProgress)
-						{
-							auto pkt = WritePacketQueue.front();
-							if (!WritePacketQueue.empty())
-							{
-								if (ConsoleVerbosity > 1)
-								{
-									std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(GoveeBTAddress) << "] ==> ";
-									switch (pkt.opcode)
-									{
-									case BT_ATT_OP_WRITE_REQ:
-										std::cout << "BT_ATT_OP_WRITE_REQ";
-										break;
-									case BT_ATT_OP_WRITE_CMD:
-										std::cout << "BT_ATT_OP_WRITE_CMD";
-										break;
-									}
-									std::cout << "      Handle: " << std::hex << std::setfill('0') << std::setw(4) << pkt.handle << " Value: ";
-									for (auto & iterator : pkt.buf)
-										std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(iterator);
-									if (pkt.handle == bt_Handle_RequestData)
-									{
-										if (pkt.buf[0] == 0x33 && pkt.buf[1] == 0x01)
-											std::cout << " (Data Request: " << std::dec << ((uint16_t(pkt.buf[2]) << 8) | uint16_t(pkt.buf[3])) << " points)";
-										if (pkt.buf[0] == 0xaa && pkt.buf[1] == 0x01)
-											std::cout << " (Keep Alive)";
-									}
-									else if (pkt.handle == bt_Handle_DeviceData)
-									{
-										if (pkt.buf[0] == 0xaa)
-										{
-											switch (pkt.buf[1])
-											{
-											case 0x01:
-											case 0x0a:
-												std::cout << " (Current Measurement Request)";
-												break;
-											case 0x03:
-												std::cout << " (Humidity Alarm Request)";
-												break;
-											case 0x04:
-												std::cout << " (Temperature Alarm Request)";
-												break;
-											case 0x06:
-												std::cout << " (Humidity Offset Request)";
-												break;
-											case 0x07:
-												std::cout << " (Temperature Offset Request)";
-												break;
-											case 0x08:
-												std::cout << " (Battery Level Request)";
-												break;
-											case 0x0c:
-												std::cout << " (MAC Address and Serial Request)";
-												break;
-											case 0x0d:
-												std::cout << " (Hardware Version Request)";
-												break;
-											case 0x0e:
-												std::cout << " (Firmware Version Request)";
-												break;
-											case 0x0f:
-												std::cout << " (MAC Address Request)";
-												break;
-											default:
-												std::cout << " (Unknown Command " << std::hex << std::setw(2) << std::setfill('0') << unsigned(pkt.buf[1]) << ") ";
-											}
-										}
-									}
-									std::cout << std::endl;
-								}
-								GATT_DataPacketEncrypt(SessionKey, pkt); // This always creates a checksum in the last byte of the data, it only encrypts the data if the SessionKey is nonzero
-								if (-1 == send(l2cap_socket, &pkt, sizeof(pkt), 0))
-								{
-									buf[0] = BT_ATT_OP_ERROR_RSP;
-									bDownloadInProgress = false;
-								}
-								else
-									WritePacketQueue.pop();
+								MyRequest.buf[2] = uint8_t(DataPointsToRequest >> 8);
+								MyRequest.buf[3] = uint8_t(DataPointsToRequest);
+								MyRequest.buf[4] = uint8_t(0x00);
+								MyRequest.buf[5] = uint8_t(0x01);
+								WritePacketQueue.push(MyRequest);
 							}
-							if ((buf[0] != BT_ATT_OP_ERROR_RSP) && bDownloadInProgress)
+							//WritePacketQueue.push({ BT_ATT_OP_WRITE_REQ, bt_Handle_RequestData, {0x33,0x01,0x3d,0xee,0x00,0x01,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xe0} });
+							//WritePacketQueue.push({ BT_ATT_OP_WRITE_REQ, bt_Handle_RequestData, {0x33,0x01,0x70,0x81,0x00,0x01,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xc2} });
+							// The following while loop attempts to read from the non-blocking socket.
+							// As long as the read call simply times out, we sleep for 100 microseconds and try again.
+								//WritePacketQueue.push({ BT_ATT_OP_WRITE_REQ, 0x0035, {0xaa,0x0e,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xa4} });
+								//WritePacketQueue.push({ BT_ATT_OP_WRITE_REQ, 0x0035, {0xaa,0x0e,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xa4} });
+								//WritePacketQueue.push({ BT_ATT_OP_WRITE_REQ, 0x0035, {0xaa,0x0d,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xa7} });
+								//WritePacketQueue.push({ BT_ATT_OP_WRITE_REQ, 0x0035, {0x33,0x10,0x59,0x77,0xaa,0x01,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xa6} });
+							// For each of the above, I got both a write response and a handle notification from handle 0x0035
+								//WritePacketQueue.push({ BT_ATT_OP_WRITE_REQ, 0x002d, {0x33,0x02,0x00,0x81,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x31} });
+								//WritePacketQueue.push({ BT_ATT_OP_WRITE_REQ, 0x002d, {0x33,0x01,0x3d,0xee,0x00,0x01,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xe0} });
+							// For each of the above, I got both a write response and a handle notification from handle 0x002d
+							// then I get 89 notifications on handle 0x0031
+							// The first three handle 0x0031 packets have values:
+							// Value: 3dee021250020e67020e65020e65020e66020e66
+							// Value: 3de8020e68020e66020e66020e66020e65020e66
+							// Value: 3de2020e64020e6602124d02124f02124c020e5f
+							// I'm guessing that the last packet send a command 0x3301 followed by a starting address of 0x3dee and a finishing address of 0x0001
+							// I had data in my app from about 11 days ago, and if this data is stored in minute increments, 3dee = 15854, and 1584/60/24 = 11 days
+							//	WritePacketQueue.push({ BT_ATT_OP_WRITE_REQ, 0x002d, {0xaa,0x01,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xab} });
+							// After that, I got 6 more notifications, then a write response, and then 113 notifications
+							//	WritePacketQueue.push({ BT_ATT_OP_WRITE_REQ, 0x002d, {0xaa,0x01,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xab} });
+							// After that, I got 5 more notifications, then a write response, and then 92 notifications
+							// This patern kept up with notifications on handle 0x0031 until the value counted down to zero.
+							// Here's the last three Value Notifications:
+							// Value: 000e016377016377016377016377016377016377
+							// Value: 0008016377016377016377016377016377016377
+							// Value: 0002016377015f8fffffffffffffffffffffffff
+							// Then there was a notification on handle 0x002d
+							// Value: ee010a53000000000000000000000000000000b6
+							// There were 2644 Notification packets on Handle 31,
+							bool bDownloadInProgress(!WritePacketQueue.empty());
+							while (bDownloadInProgress)
 							{
-								auto bufDataLen = recv(l2cap_socket, buf, sizeof(buf), 0);
-								if (bufDataLen > 0)
+								auto pkt = WritePacketQueue.front();
+								if (!WritePacketQueue.empty())
 								{
-									if (buf[0] == BT_ATT_OP_WRITE_RSP)
+									auto sizetosend = sizeof(pkt);
+									if (ConnectedThermometerType == ThermometerType::RUUVI)
+										sizetosend = 3 + 3 + 8; // 3 bytes bt header + 3 bytes ruuvi header + 8 bytes payload
+									if (ConsoleVerbosity > 1)
 									{
-										if (ConsoleVerbosity > 1)
-											std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(GoveeBTAddress) << "] <== BT_ATT_OP_WRITE_RSP" << std::endl;
-									}
-									else if (buf[0] == BT_ATT_OP_HANDLE_VAL_NOT)
-									{
-										GATT_DataPacket *data = (GATT_DataPacket*)&(buf[0]);
-										GATT_DataPacketDecrypt(SessionKey, *data); // if SessionKey is zero this does nothing
-										if (ConsoleVerbosity > 1)
+										std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] ==> ";
+										switch (pkt.opcode)
 										{
-											std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(GoveeBTAddress) << "] <== BT_ATT_OP_HANDLE_VAL_NOT";
-											std::cout << " Handle: " << std::hex << std::setfill('0') << std::setw(4) << data->handle;
+										case BT_ATT_OP_READ_REQ:
+											std::cout << "BT_ATT_OP_READ_REQ";
+											break;
+										case BT_ATT_OP_WRITE_REQ:
+											std::cout << "BT_ATT_OP_WRITE_REQ";
+											break;
+										case BT_ATT_OP_WRITE_CMD:
+											std::cout << "BT_ATT_OP_WRITE_CMD";
+											break;
 										}
-										if (ConsoleVerbosity > 2)
+										std::cout << "      Handle: " << std::hex << std::setfill('0') << std::setw(4) << pkt.handle << " Value: ";
+										for (auto index = 0; index < (sizetosend-3); index++)
+											std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(pkt.buf[index]);
+										if (pkt.handle == bt_Handle_RequestData) // INTELLI_ROCKS_COMMAND
 										{
-											std::cout << " Value: ";
-											for (auto& iterator : data->buf)
-												std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(iterator);
+											if (pkt.buf[0] == 0x33 && pkt.buf[1] == 0x01)
+												std::cout << " (Data Request: " << std::dec << ((uint16_t(pkt.buf[2]) << 8) | uint16_t(pkt.buf[3])) << " points)";
+											if (pkt.buf[0] == 0xaa && pkt.buf[1] == 0x01)
+												std::cout << " (Keep Alive)";
 										}
-										if (data->handle == bt_Handle_ReturnData)
+										else if (pkt.handle == bt_Handle_DeviceData) // INTELLI_ROCKS_DEVICE
 										{
-											offset = uint16_t(data->buf[0]) << 8 | uint16_t(data->buf[1]);
-											if (offset < 7)	// If offset is 6 or less we are in the last bit of data, and as soon as we decode it we can close the connection.
-												bDownloadInProgress = false;
-											else if ((offset % 450) < 6) // trick to send a keep-alive every 450 data points, which seems to be about how often the device needs it based on my testing. If I don't send this command at least every 450 data points, the device seems to stop sending data until I send it.
+											if (pkt.buf[0] == 0xaa)
 											{
-												// Keep-Alive command
-												WritePacketQueue.push({ BT_ATT_OP_WRITE_REQ, bt_Handle_RequestData, {0xaa, 0x01} });
-											}
-											if (ConsoleVerbosity > 1)
-												std::cout << " offset: " << std::hex << std::setfill('0') << std::setw(4) << offset;
-											for (auto index = std::size_t(2); (index < (bufDataLen - sizeof(uint8_t) - sizeof(uint16_t))) && (offset > 0); index += 3)
-											{
-												int iTemp = int(data->buf[index]) << 16 | int(data->buf[index + 1]) << 8 | int(data->buf[index + 2]);
-												bool bNegative = iTemp & 0x800000;	// check sign bit
-												iTemp = iTemp & 0x7ffff;			// mask off sign bit
-												double Temperature = float(iTemp) / 10000.0;
-												double Humidity = float(iTemp % 1000) / 10.0;
-												if (bNegative)						// apply sign bit
-													Temperature = -1.0 * Temperature;
-												if (ConsoleVerbosity > 1)
-												{
-													std::cout << " " << std::dec << Temperature;
-													std::cout << " " << std::dec << Humidity;
-												}
-												Govee_Temp localTemp(TimeDownloadStart - (60 * offset--), Temperature, Humidity, BatteryToRecord);
-												localTemp.SetModel(ConnectedThermometerType);
-												std::queue<Govee_Temp> foo;
-												auto ret = GoveeTemperatures.insert(std::pair<bdaddr_t, std::queue<Govee_Temp>>(GoveeBTAddress, foo));
-												ret.first->second.push(localTemp);
-												DataPointsRecieved++;
-											}
-										}
-										else if (data->handle == bt_Handle_DeviceData)
-										{ 
-											if (data->buf[0] == 0xaa) // command response
-											{
-												switch (data->buf[1])
+												switch (pkt.buf[1])
 												{
 												case 0x01:
 												case 0x0a:
-													if (ConsoleVerbosity > 1)
-														std::cout << " (Current Measurement: " << std::dec << (float(uint16_t(data->buf[3]) << 8 | uint16_t(data->buf[2])) / 100.0) << " " << (float(uint16_t(data->buf[5]) << 8 | uint16_t(data->buf[4])) / 100.0) << ")";
+													std::cout << " (Current Measurement Request)";
 													break;
 												case 0x03:
-													if (ConsoleVerbosity > 1)
-														std::cout << " (Humidity Alarm: " << std::hex << std::setw(2) << std::setfill('0') << unsigned(data->buf[2]) << ")";
+													std::cout << " (Humidity Alarm Request)";
 													break;
 												case 0x04:
-													if (ConsoleVerbosity > 1)
-													{
-														std::cout << " (Temperature Alarm:";
-														std::cout << " Active: " << std::boolalpha << bool(data->buf[2] & 0x01);
-														std::cout << " Low Threshold: " << std::dec << int16_t(uint16_t(data->buf[4]) << 8 | uint16_t(data->buf[3])) / 100.0;
-														std::cout << " High Threshold: " << std::dec << int16_t(uint16_t(data->buf[6]) << 8 | uint16_t(data->buf[5])) / 100.0;
-														std::cout << " Duration: " << std::dec << uint16_t(data->buf[7]) << " minutes";
-														std::cout << ")";
-													}
+													std::cout << " (Temperature Alarm Request)";
 													break;
 												case 0x06:
-													if (ConsoleVerbosity > 1)
-														std::cout << " (Humidity Offset: " << std::hex << std::setw(2) << std::setfill('0') << unsigned(data->buf[2]) << ")";
+													std::cout << " (Humidity Offset Request)";
 													break;
 												case 0x07:
-													if (ConsoleVerbosity > 1)
-														std::cout << " (Temperature Offset: " << std::hex << std::setw(2) << std::setfill('0') << unsigned(data->buf[2]) << ")";
+													std::cout << " (Temperature Offset Request)";
 													break;
 												case 0x08:
-													BatteryToRecord = data->buf[2];
-													if (ConsoleVerbosity > 1)
-														std::cout << " (Battery Level: " << std::dec << unsigned(BatteryToRecord) << "%)";
+													std::cout << " (Battery Level Request)";
 													break;
 												case 0x0c:
-													TheDevice.SetMACAddress(*reinterpret_cast<bdaddr_t*>(data->buf + 2));
-													TheDevice.SetSerialNumber(uint32_t(data->buf[10]) << 24 | uint32_t(data->buf[11]) << 16 | uint32_t(data->buf[8]) << 8 | uint32_t(data->buf[9]));
-													if (ConsoleVerbosity > 1)
-													{
-														std::cout << " (MAC Address: " << ba2string(TheDevice.GetMACAddress());
-														std::cout << " Serial Number: " << std::dec << TheDevice.GetSerialNumber() << ")";
-													}
+													std::cout << " (MAC Address and Serial Request)";
 													break;
 												case 0x0d:
-													TheDevice.SetHardwareVersion(std::string((char*)data->buf + 2));
-													if (ConsoleVerbosity > 1)
-														std::cout << " (Hardware: " << TheDevice.GetHardwareVersion() << ")";
+													std::cout << " (Hardware Version Request)";
 													break;
 												case 0x0e:
-													TheDevice.SetFirmwareVersion(std::string((char*)data->buf + 2));
-													if (ConsoleVerbosity > 1)
-														std::cout << " (Firmware: " << TheDevice.GetFirmwareVersion() << ")";
+													std::cout << " (Firmware Version Request)";
 													break;
 												case 0x0f:
-													TheDevice.SetMACAddress(*reinterpret_cast<bdaddr_t*>(data->buf + 2));
-													if (ConsoleVerbosity > 1)
-														std::cout << " (MAC Address: " << ba2string(TheDevice.GetMACAddress()) << ")";
+													std::cout << " (MAC Address Request)";
 													break;
 												default:
-													if (ConsoleVerbosity > 1)
-													{
-														std::cout << " (Unknown Command " << std::hex << std::setw(2) << std::setfill('0') << unsigned(data->buf[1]) << ") ";
-														for (auto& iterator : data->buf)
-															std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(iterator);
-													}
-													break;
+													std::cout << " (Unknown Command " << std::hex << std::setw(2) << std::setfill('0') << unsigned(pkt.buf[1]) << ") ";
 												}
 											}
 										}
-										else if (data->handle == bt_Handle_RequestData)
+										else if (pkt.handle == bt_Handle_NordicRX) // RUUVI_COMMAND
 										{
-											if ((data->buf[0] == 0x33 && data->buf[1] == 0x01) && (ConsoleVerbosity > 1))
-											{
-												uint16_t DataPointsReturned = uint16_t(data->buf[2]) << 8 | uint16_t(data->buf[3]);
-												std::cout << " (Data Returned: " << std::dec << DataPointsReturned << ")";
-											}
-											else if ((data->buf[0] == 0xaa && data->buf[1] == 0x01) && (ConsoleVerbosity > 1))
-											{
-												std::cout << " (Keep Alive Response)";
-												std::cout << " Value: ";
-												for (auto& iterator : data->buf)
-													std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(iterator);
-											}
-											else if (ConsoleVerbosity > 1)
-											{
-												std::cout << " Value: ";
-												for (auto& iterator : data->buf)
-													std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(iterator);
-											}
+											std::cout << " (Nordic RX)";
+											std::cout << Nordic2Console(pkt.buf);
 										}
-										if (ConsoleVerbosity > 1)
-											std::cout << std::endl;
+										std::cout << std::endl;
 									}
-								}
-								else
-								{
-									if (ConsoleVerbosity > 1)
+									if (ConnectedThermometerType != ThermometerType::RUUVI)
+										GATT_DataPacketEncrypt(SessionKey, pkt); // This always creates a checksum in the last byte of the data, it only encrypts the data if the SessionKey is nonzero
+									if (-1 == send(l2cap_socket, &pkt, sizetosend, 0))
 									{
-										std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(GoveeBTAddress) << "]";
-										std::cout << " bufDataLen(" << std::dec << bufDataLen << ")";
-										if (bufDataLen == 1)
-											std::cout << " No Response (0x" << std::hex << std::setfill('0') << std::setw(2) << unsigned(buf[0]) << ")";
-										else
-											std::cout << " No Response";
-										std::cout << " Reading from device." << std::endl;
+										buf[0] = BT_ATT_OP_ERROR_RSP;
+										bDownloadInProgress = false;
 									}
-									bDownloadInProgress = false;
+									else
+										WritePacketQueue.pop();
+								}
+								if ((buf[0] != BT_ATT_OP_ERROR_RSP) && bDownloadInProgress)
+								{
+									auto bufDataLen = recv(l2cap_socket, buf, sizeof(buf), 0);
+									if (bufDataLen > 0)
+									{
+										if (buf[0] == BT_ATT_OP_READ_RSP)
+										{
+											GATT_DataPacket* data = (GATT_DataPacket*)&(buf[0]);
+											if (ConsoleVerbosity > 1)
+											{
+												std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== BT_ATT_OP_READ_RSP";
+												std::cout << "      Handle: " << std::hex << std::setfill('0') << std::setw(4) << data->handle;
+											}
+											if (ConsoleVerbosity > 2)
+											{
+												std::cout << " Value: ";
+												for (auto& iterator : data->buf)
+													std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(iterator);
+											}
+											if (ConsoleVerbosity > 1)
+												std::cout << std::endl;
+										}
+										if (buf[0] == BT_ATT_OP_WRITE_RSP)
+										{
+											if (ConsoleVerbosity > 1)
+												std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== BT_ATT_OP_WRITE_RSP" << std::endl;
+										}
+										else if (buf[0] == BT_ATT_OP_HANDLE_VAL_NOT)
+										{
+											GATT_DataPacket *data = (GATT_DataPacket*)&(buf[0]);
+											GATT_DataPacketDecrypt(SessionKey, *data); // if SessionKey is zero this does nothing
+											if (ConsoleVerbosity > 1)
+											{
+												std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] <== BT_ATT_OP_HANDLE_VAL_NOT";
+												std::cout << " Handle: " << std::hex << std::setfill('0') << std::setw(4) << data->handle;
+											}
+											if (ConsoleVerbosity > 2)
+											{
+												std::cout << " Value: ";
+												for (auto index = 3; index < bufDataLen; index++)
+													std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(buf[index]);
+											}
+											if (data->handle == bt_Handle_ReturnData) // INTELLI_ROCKS_DATA Govee data packet, this is where the temperature and humidity data is sent from the device
+											{
+												offset = uint16_t(data->buf[0]) << 8 | uint16_t(data->buf[1]);
+												if (offset < 7)	// If offset is 6 or less we are in the last bit of data, and as soon as we decode it we can close the connection.
+													bDownloadInProgress = false;
+												else if ((offset % 450) < 6) // trick to send a keep-alive every 450 data points, which seems to be about how often the device needs it based on my testing. If I don't send this command at least every 450 data points, the device seems to stop sending data until I send it.
+												{
+													// Keep-Alive command
+													WritePacketQueue.push({ BT_ATT_OP_WRITE_REQ, bt_Handle_RequestData, {0xaa, 0x01} });
+												}
+												if (ConsoleVerbosity > 1)
+													std::cout << " offset: " << std::hex << std::setfill('0') << std::setw(4) << offset;
+												for (auto index = std::size_t(2); (index < (bufDataLen - sizeof(uint8_t) - sizeof(uint16_t))) && (offset > 0); index += 3)
+												{
+													int iTemp = int(data->buf[index]) << 16 | int(data->buf[index + 1]) << 8 | int(data->buf[index + 2]);
+													bool bNegative = iTemp & 0x800000;	// check sign bit
+													iTemp = iTemp & 0x7ffff;			// mask off sign bit
+													double Temperature = float(iTemp) / 10000.0;
+													double Humidity = float(iTemp % 1000) / 10.0;
+													if (bNegative)						// apply sign bit
+														Temperature = -1.0 * Temperature;
+													if (ConsoleVerbosity > 1)
+													{
+														std::cout << " " << std::dec << Temperature;
+														std::cout << " " << std::dec << Humidity;
+													}
+													Govee_Temp localTemp(TimeDownloadStart - (60 * offset--), Temperature, Humidity, TheDevice.GetBattery());
+													localTemp.SetModel(ConnectedThermometerType);
+													std::queue<Govee_Temp> foo;
+													auto ret = GoveeTemperatures.insert(std::pair<bdaddr_t, std::queue<Govee_Temp>>(TheBTAddress, foo));
+													ret.first->second.push(localTemp);
+													DataPointsRecieved++;
+												}
+											}
+											else if (data->handle == bt_Handle_DeviceData) // INTELLI_ROCKS_DEVICE Govee device command response, this is where the device sends back a response to a command that was sent to it.
+											{ 
+												if (data->buf[0] == 0xaa) // command response
+												{
+													switch (data->buf[1])
+													{
+													case 0x01:
+													case 0x0a:
+														if (ConsoleVerbosity > 1)
+															std::cout << " (Current Measurement: " << std::dec << (float(uint16_t(data->buf[3]) << 8 | uint16_t(data->buf[2])) / 100.0) << " " << (float(uint16_t(data->buf[5]) << 8 | uint16_t(data->buf[4])) / 100.0) << ")";
+														break;
+													case 0x03:
+														if (ConsoleVerbosity > 1)
+															std::cout << " (Humidity Alarm: " << std::hex << std::setw(2) << std::setfill('0') << unsigned(data->buf[2]) << ")";
+														break;
+													case 0x04:
+														if (ConsoleVerbosity > 1)
+														{
+															std::cout << " (Temperature Alarm:";
+															std::cout << " Active: " << std::boolalpha << bool(data->buf[2] & 0x01);
+															std::cout << " Low Threshold: " << std::dec << int16_t(uint16_t(data->buf[4]) << 8 | uint16_t(data->buf[3])) / 100.0;
+															std::cout << " High Threshold: " << std::dec << int16_t(uint16_t(data->buf[6]) << 8 | uint16_t(data->buf[5])) / 100.0;
+															std::cout << " Duration: " << std::dec << uint16_t(data->buf[7]) << " minutes";
+															std::cout << ")";
+														}
+														break;
+													case 0x06:
+														if (ConsoleVerbosity > 1)
+															std::cout << " (Humidity Offset: " << std::hex << std::setw(2) << std::setfill('0') << unsigned(data->buf[2]) << ")";
+														break;
+													case 0x07:
+														if (ConsoleVerbosity > 1)
+															std::cout << " (Temperature Offset: " << std::hex << std::setw(2) << std::setfill('0') << unsigned(data->buf[2]) << ")";
+														break;
+													case 0x08:
+														TheDevice.SetBattery(data->buf[2]);
+														if (ConsoleVerbosity > 1)
+															std::cout << " (Battery Level: " << std::dec << unsigned(TheDevice.GetBattery()) << "%)";
+														break;
+													case 0x0c:
+														TheDevice.SetMACAddress(*reinterpret_cast<bdaddr_t*>(data->buf + 2));
+														TheDevice.SetSerialNumber(uint32_t(data->buf[10]) << 24 | uint32_t(data->buf[11]) << 16 | uint32_t(data->buf[8]) << 8 | uint32_t(data->buf[9]));
+														if (ConsoleVerbosity > 1)
+														{
+															std::cout << " (MAC Address: " << ba2string(TheDevice.GetMACAddress());
+															std::cout << " Serial Number: " << std::dec << TheDevice.GetSerialNumber() << ")";
+														}
+														break;
+													case 0x0d:
+														TheDevice.SetHardwareVersion(std::string((char*)data->buf + 2));
+														if (ConsoleVerbosity > 1)
+															std::cout << " (Hardware: " << TheDevice.GetHardwareVersion() << ")";
+														break;
+													case 0x0e:
+														TheDevice.SetFirmwareVersion(std::string((char*)data->buf + 2));
+														if (ConsoleVerbosity > 1)
+															std::cout << " (Firmware: " << TheDevice.GetFirmwareVersion() << ")";
+														break;
+													case 0x0f:
+														TheDevice.SetMACAddress(*reinterpret_cast<bdaddr_t*>(data->buf + 2));
+														if (ConsoleVerbosity > 1)
+															std::cout << " (MAC Address: " << ba2string(TheDevice.GetMACAddress()) << ")";
+														break;
+													default:
+														if (ConsoleVerbosity > 1)
+														{
+															std::cout << " (Unknown Command " << std::hex << std::setw(2) << std::setfill('0') << unsigned(data->buf[1]) << ") ";
+															for (auto& iterator : data->buf)
+																std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(iterator);
+														}
+														break;
+													}
+												}
+											}
+											else if (data->handle == bt_Handle_RequestData) // INTELLI_ROCKS_COMMAND Govee data request response, this is where the device sends back a response to a command that was sent to it.
+											{
+												if ((data->buf[0] == 0x33 && data->buf[1] == 0x01) && (ConsoleVerbosity > 1))
+												{
+													uint16_t DataPointsReturned = uint16_t(data->buf[2]) << 8 | uint16_t(data->buf[3]);
+													std::cout << " (Data Returned: " << std::dec << DataPointsReturned << ")";
+												}
+												else if ((data->buf[0] == 0xaa && data->buf[1] == 0x01) && (ConsoleVerbosity > 1))
+												{
+													std::cout << " (Keep Alive Response)";
+													std::cout << " Value: ";
+													for (auto& iterator : data->buf)
+														std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(iterator);
+												}
+												else if ((data->buf[0] == 0xee && data->buf[1] == 0x01) && (ConsoleVerbosity > 1))
+												{
+													std::cout << " Value: ";
+													for (auto& iterator : data->buf)
+														std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(iterator);
+													std::cout << " (Possible no data available result)";
+													bDownloadInProgress = false;
+												}
+												else if (ConsoleVerbosity > 1)
+												{
+													std::cout << " Value: ";
+													for (auto& iterator : data->buf)
+														std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(iterator);
+												}
+											}
+											else if (data->handle == bt_Handle_NordicTX) // RUUVI_DATA This is where the ruuvi device sends back the temperature and humidity data.
+											{
+												if (ConsoleVerbosity > 1)
+													std::cout << " (Nordic TX)";
+												if (ConsoleVerbosity > 2)
+													std::cout << Nordic2Console(&(buf[3]));
+												if (buf[6] == 0xFF &&
+													buf[7] == 0xFF &&
+													buf[8] == 0xFF &&
+													buf[9] == 0xFF &&
+													buf[10] == 0xFF &&
+													buf[11] == 0xFF &&
+													buf[12] == 0xFF &&
+													buf[13] == 0xFF)
+												{
+													bDownloadInProgress = false;
+													//bRun = false; //HACK: I want to stop running after a successful ruuvi download, so I will set bRun to true to exit the loop
+												}
+												else
+												{
+													Ruuvi_Temp localTemp(&(buf[3]), TheBTAddress);
+													if (localTemp.IsValid())
+													{
+														if (ConsoleVerbosity > 1)
+															std::cout << localTemp.WriteConsole();
+														std::queue<Ruuvi_Temp> foo;
+														auto ret = RuuviTemperatures.insert(std::pair<bdaddr_t, std::queue<Ruuvi_Temp>>(TheBTAddress, foo));
+														ret.first->second.push(localTemp);
+														DataPointsRecieved++;
+													}
+												}
+											}
+											if (ConsoleVerbosity > 1)
+												std::cout << std::endl;
+										}
+									}
+									else
+									{
+										if (ConsoleVerbosity > 1)
+										{
+											std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "]";
+											std::cout << " bufDataLen(" << std::dec << bufDataLen << ")";
+											if (bufDataLen == 1)
+												std::cout << " No Response (0x" << std::hex << std::setfill('0') << std::setw(2) << unsigned(buf[0]) << ")";
+											else
+												std::cout << " No Response";
+											std::cout << " Reading from device." << std::endl;
+										}
+										bDownloadInProgress = false;
+									}
 								}
 							}
+							if (ConsoleVerbosity > 1)
+								std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] Closing l2cap_socket" << std::endl;
+							close(l2cap_socket);
 						}
-						if (ConsoleVerbosity > 0)
-							std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(GoveeBTAddress) << "] Closing l2cap_socket" << std::endl;
-						close(l2cap_socket);
 					}
 				}
 			}
+
+			if (CreateConnectionResult != 0)
+			{
+				hci_le_create_conn_cancel(BlueToothDevice_Handle, &TheBTAddress, bt_TimeOut);
+				if (ConsoleVerbosity > 1)
+					std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] hci_le_create_conn_cancel" << std::endl;
+			}
+			if (handle != 0)
+			{
+				hci_disconnect(BlueToothDevice_Handle, handle, HCI_OE_USER_ENDED_CONNECTION, 2000);
+				if (ConsoleVerbosity > 1)
+					std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] hci_disconnect" << std::endl;
+			}
+			if (setsockopt(BlueToothDevice_Handle, SOL_HCI, HCI_FILTER, &original_filter, sizeof(original_filter)) < 0)
+				std::cerr << "[                   ] " << ConsoleRed << "Error: Could not set socket options: " << strerror(errno) << ConsoleReset << std::endl;
+			else if (ConsoleVerbosity > 2)
+				std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(TheBTAddress) << "] Restored original HCI filter" << std::endl;
 		}
-		if (handle != 0)
-		{
-			hci_disconnect(BlueToothDevice_Handle, handle, HCI_OE_USER_ENDED_CONNECTION, 2000);
-			if (ConsoleVerbosity > 0)
-				std::cout << "[" << getTimeISO8601(true) << "] [" << ba2string(GoveeBTAddress) << "] hci_disconnect" << std::endl;
-		}
-		if (setsockopt(BlueToothDevice_Handle, SOL_HCI, HCI_FILTER, &original_filter, sizeof(original_filter)) < 0)
-			std::cerr << "[                   ] Error: Could not set socket options: " << strerror(errno) << std::endl;
 	}
+	// Enable scanning again, so that we can find other devices.
+	// This is done whether or not the disable scan command was successful, because if it failed, we still want to try to enable scanning again.
+	auto ScanEnableResult = hci_le_set_scan_enable(BlueToothDevice_Handle, 0x01, 0x00, bt_TimeOut);
+	if (ScanEnableResult < 0)
+		// If the standard scan enable commands fails, try the extended command.
+		ScanEnableResult = hci_le_set_ext_scan_enable(BlueToothDevice_Handle, 0x01, 0x00, bt_TimeOut);
+	if (ScanEnableResult < 0)
+	{
+		if (ConsoleVerbosity > 0)
+			std::cerr << "[                   ] " << ConsoleRed << "Error: Failed to enable scan: " << strerror(errno) << " (" << errno << ")" << ConsoleReset << std::endl;
+	}
+
 	if (DataPointsRecieved == 0)
 		TimeDownloadStart = 0;
 	if ((DataPointsRecieved > 0) && (TimeDownloadStart != 0))
 	{
-		auto TimeStart = TimeDownloadStart - static_cast<long>(60) * DataPointsRecieved;
-		auto TimeStop = TimeDownloadStart;
-		TimeStart -= static_cast<long>(60) * offset;
-		TimeStop -= static_cast<long>(60) * offset;
-
-		std::ostringstream ssOutput;
-		if (ConsoleVerbosity > 0)
-			ssOutput << "[" << getTimeISO8601(true) << "] ";
-		ssOutput << "Download from device: [" << ba2string(GoveeBTAddress) << "]";
-		ssOutput << " " << timeToExcelLocal(TimeStart) << " " << timeToExcelLocal(TimeStop);
-		ssOutput << " (" << std::dec << DataPointsRecieved << ")";
-		auto downloadtype = GoveeThermometers.find(GoveeBTAddress);
-		if (downloadtype != GoveeThermometers.end())
-			ssOutput << " " << ThermometerType2String(downloadtype->second);
-		if (!TheDevice.GetHardwareVersion().empty())
-			ssOutput << " HW:" << TheDevice.GetHardwareVersion();
-		if (!TheDevice.GetFirmwareVersion().empty())
-			ssOutput << " FW:" << TheDevice.GetFirmwareVersion();
-		if (TheDevice.GetSerialNumber() != 0)
-			ssOutput << " SN:" << std::dec << TheDevice.GetSerialNumber();
-		if (ConsoleVerbosity > 0)
-			std::cout << ssOutput.str() << std::endl;
+		if (ConnectedThermometerType == ThermometerType::RUUVI)
+		{ 
+			auto TimeStart = TimeDownloadStart - ((static_cast<long>(60*5) * DataPointsRecieved)/3);
+			std::ostringstream ssOutput;
+			if (ConsoleVerbosity > 0)
+				ssOutput << "[" << getTimeISO8601(true) << "] ";
+			ssOutput << "Download from device: [" << ba2string(TheBTAddress) << "]";
+			ssOutput << " " << timeToExcelLocal(TimeStart) << " " << timeToExcelLocal(TimeDownloadStart);
+			ssOutput << " (" << std::dec << DataPointsRecieved << ")";
+			ssOutput << " " << ThermometerType2String(ConnectedThermometerType);
+			if (ConsoleVerbosity > 0)
+				std::cout << ssOutput.str() << std::endl;
+			else
+				std::cerr << ssOutput.str() << std::endl;
+		}
 		else
-			std::cerr << ssOutput.str() << std::endl;
-		TimeDownloadStart -= static_cast<long>(60) * offset;
+		{
+			auto TimeStart = TimeDownloadStart - static_cast<long>(60) * DataPointsRecieved;
+			auto TimeStop = TimeDownloadStart;
+			TimeStart -= static_cast<long>(60) * offset;
+			TimeStop -= static_cast<long>(60) * offset;
+
+			std::ostringstream ssOutput;
+			if (ConsoleVerbosity > 0)
+				ssOutput << "[" << getTimeISO8601(true) << "] ";
+			ssOutput << "Download from device: [" << ba2string(TheBTAddress) << "]";
+			ssOutput << " " << timeToExcelLocal(TimeStart) << " " << timeToExcelLocal(TimeStop);
+			ssOutput << " (" << std::dec << DataPointsRecieved << ")";
+			ssOutput << " " << ThermometerType2String(ConnectedThermometerType);
+			if (!TheDevice.GetHardwareVersion().empty())
+				ssOutput << " HW:" << TheDevice.GetHardwareVersion();
+			if (!TheDevice.GetFirmwareVersion().empty())
+				ssOutput << " FW:" << TheDevice.GetFirmwareVersion();
+			if (TheDevice.GetSerialNumber() != 0)
+				ssOutput << " SN:" << std::dec << TheDevice.GetSerialNumber();
+			if (ConsoleVerbosity > 0)
+				std::cout << ssOutput.str() << std::endl;
+			else
+				std::cerr << ssOutput.str() << std::endl;
+			TimeDownloadStart -= static_cast<long>(60) * offset;
+		}
+	}
 	}
 	return(TimeDownloadStart);
 }
@@ -4456,7 +4973,7 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 	else
 		BlueToothDevice_ID = hci_devid(ControllerAddress.c_str());
 	if (BlueToothDevice_ID < 0)
-		std::cerr << "[                   ] Error: Bluetooth device not found" << std::endl;
+		std::cerr << "[                   ] " << ConsoleRed << "Error: Bluetooth device not found" << ConsoleReset << std::endl;
 	else
 	{
 		if (ConsoleVerbosity > 0)
@@ -4473,7 +4990,7 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 
 		int BlueToothDevice_Handle = hci_open_dev(BlueToothDevice_ID);
 		if (BlueToothDevice_Handle < 0)
-			std::cerr << "[                   ] Error: Cannot open device: " << strerror(errno) << std::endl;
+			std::cerr << "[                   ] " << ConsoleRed << "Error: Cannot open device: " << strerror(errno) << ConsoleReset << std::endl;
 		else
 		{
 			// (2023-11-09) I'm resetting, downing, and upping the device in an attempt to have the device always in the same state as if I'd powered off the pi.
@@ -4482,7 +4999,7 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 			if (ioctl(BlueToothDevice_Handle, HCIDEVRESET, BlueToothDevice_ID) < 0)
 			{
 				if (ConsoleVerbosity > 0)
-					std::cout << "[                   ] Error: Reset failed device: hci" << BlueToothDevice_ID << ". " << strerror(errno) << "(" << errno << ")" << std::endl;
+					std::cout << "[                   ] " << ConsoleRed << "Error: Reset failed device: hci" << BlueToothDevice_ID << ". " << strerror(errno) << "(" << errno << ")" << ConsoleReset << std::endl;
 				else
 					std::cerr << "Error: Reset failed device: hci" << BlueToothDevice_ID << ". " << strerror(errno) << "(" << errno << ")" << std::endl;
 			}
@@ -4494,7 +5011,7 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 			if (ioctl(BlueToothDevice_Handle, HCIDEVDOWN, BlueToothDevice_ID) < 0)
 			{
 				if (ConsoleVerbosity > 0)
-					std::cout << "[                   ] Error: Cannot down device: hci" << BlueToothDevice_ID << ". " << strerror(errno) << "(" << errno << ")" << std::endl;
+					std::cout << "[                   ] " << ConsoleRed << "Error: Cannot down device: hci" << BlueToothDevice_ID << ". " << strerror(errno) << "(" << errno << ")" << ConsoleReset << std::endl;
 				else
 					std::cerr << "Error: Cannot down device: hci" << BlueToothDevice_ID << ". " << strerror(errno) << "(" << errno << ")" << std::endl;
 			}
@@ -4514,7 +5031,7 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 				}
 				else
 					if (ConsoleVerbosity > 0)
-						std::cout << "[                   ] Error: Cannot init device: hci" << BlueToothDevice_ID << ". " << strerror(errno) << "(" << errno << ")" << std::endl;
+						std::cout << "[                   ] " << ConsoleRed << "Error: Cannot init device: hci" << BlueToothDevice_ID << ". " << strerror(errno) << "(" << errno << ")" << ConsoleReset << std::endl;
 					else
 						std::cerr << "Error: Cannot init device: hci" << BlueToothDevice_ID << ". " << strerror(errno) << "(" << errno << ")" << std::endl;
 			}
@@ -4524,7 +5041,7 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 
 			int on = 1; // Nonblocking on = 1, off = 0;
 			if (ioctl(BlueToothDevice_Handle, FIONBIO, (char*)&on) < 0)
-				std::cerr << "[                   ] Error: Could set device to non-blocking: " << strerror(errno) << std::endl;
+				std::cerr << "[                   ] " << ConsoleRed << "Error: Could set device to non-blocking: " << strerror(errno) << ConsoleReset << std::endl;
 			else
 			{
 				hci_le_set_random_address(BlueToothDevice_Handle, bt_TimeOut);	// 2023-11-29 Added this command to fix problem with Raspberry Pi Zero 2 W Issue #50
@@ -4571,7 +5088,7 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 						hci_filter_set_ptype(HCI_EVENT_PKT, &new_filter);
 						hci_filter_set_event(EVT_LE_META_EVENT, &new_filter);
 						if (setsockopt(BlueToothDevice_Handle, SOL_HCI, HCI_FILTER, &new_filter, sizeof(new_filter)) < 0)
-							std::cerr << "[                   ] Error: Could not set socket options: " << strerror(errno) << std::endl;
+							std::cerr << "[                   ] " << ConsoleRed << "Error: Could not set socket options: " << strerror(errno) << ConsoleReset << std::endl;
 						else
 						{
 							bRun = true;
@@ -4601,7 +5118,7 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 										// a *huge* deal just doing one read and then back to select, here.
 										ssize_t bufDataLen = read(BlueToothDevice_Handle, buf, sizeof(buf));
 										if (bufDataLen > HCI_MAX_EVENT_SIZE)
-											std::cerr << "[                   ] Error: bufDataLen (" << bufDataLen << ") > HCI_MAX_EVENT_SIZE (" << HCI_MAX_EVENT_SIZE << ")" << std::endl;
+											std::cerr << "[                   ] " << ConsoleRed << "Error: bufDataLen (" << bufDataLen << ") > HCI_MAX_EVENT_SIZE (" << HCI_MAX_EVENT_SIZE << ")" << ConsoleReset << std::endl;
 										if (bufDataLen > (HCI_EVENT_HDR_SIZE + 1 + LE_ADVERTISING_INFO_SIZE))
 										{
 											if (ConsoleVerbosity > 4)
@@ -4615,7 +5132,6 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 											{
 												time(&TimeAdvertisment);
 												const le_advertising_info* const info = (le_advertising_info*)(meta->data + 1);
-												bool AddressInGoveeSet(GoveeTemperatures.end() != GoveeTemperatures.find(info->bdaddr));
 												bool TemperatureInAdvertisment(false);
 												char addr[19] = { 0 };
 												ba2str(&info->bdaddr, addr);
@@ -4634,11 +5150,11 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 													std::cout << std::endl;
 													std::cout << "[                   ] ^^ ^^ ^^ ^^ ^^ ^^ ^^ ^^                ^^--> le_advertising_info.length (bytes following)" << std::endl;
 													std::cout << "[                   ] |  |  |  |  |  |  |  ^---------------------> le_advertising_info.bdaddr [" << addr << "]" << std::endl;
-													std::cout << "[                   ] |  |  |  |  |  |  ^------------------------> le_advertising_info.bdaddr_type" << std::endl;
-													std::cout << "[                   ] |  |  |  |  |  ^---------------------------> ??" << std::endl;
-													std::cout << "[                   ] |  |  |  |  ^------------------------------> le_advertising_info.evt_type" << std::endl;
-													std::cout << "[                   ] |  |  |  ^---------------------------------> evt_le_meta_event.subevent = EVT_LE_ADVERTISING_REPORT = 02" << std::endl;
-													std::cout << "[                   ] |  |  ^------------------------------------> ?? length (bytes following)" << std::endl;
+													std::cout << "[                   ] |  |  |  |  |  |  ^------------------------> le_advertising_info.bdaddr_type = " << (info->bdaddr_type==0x00?"Public Device Address (0x00)":"Random Device Address (0x01)") << std::endl;
+													std::cout << "[                   ] |  |  |  |  |  ^---------------------------> le_advertising_info.evt_type = " << (info->evt_type==0x00?"Connectable Undirected Advertising (0x00)":(info->evt_type==0x02?"Scannable Undirected Advertising (0x02)":(info->evt_type==0x04?"Scan Response (0x04)":"Unknown"))) << std::endl;
+													std::cout << "[                   ] |  |  |  |  ^------------------------------> Num Reports: " << int(meta->data[0]) << std::endl;
+													std::cout << "[                   ] |  |  |  ^---------------------------------> evt_le_meta_event.subevent = " << (meta->subevent==0x02?"LE Advertising Report (0x02)":"Unknown") << std::endl;
+													std::cout << "[                   ] |  |  ^------------------------------------> Parameter Total Length: (bytes following)" << std::endl;
 													std::cout << "[                   ] |  ^---------------------------------------> hci_event_hdr.plen = EVT_LE_META_EVENT = 3E" << std::endl;
 													std::cout << "[                   ] ^------------------------------------------> hci_event_hdr.evt = HCI_EVENT_PKT = 04" << std::endl;
 												}
@@ -4646,8 +5162,8 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 												{
 													int current_offset = 0;
 													bool data_error = false;
-													Govee_Temp localTemp;
-													Ruuvi_Tag localRuuvi;
+													Govee_Temp localGovee;
+													Ruuvi_Temp localRuuvi;
 													while (!data_error && current_offset < info->length)
 													{
 														size_t data_len = info->data[current_offset];
@@ -4694,7 +5210,7 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 																break;
 															case 0x02:	// Incomplete List of 16-bit Service Class UUID
 															case 0x03:	// Complete List of 16-bit Service Class UUIDs
-																localTemp.SetModel((unsigned short*)(&((info->data + current_offset + 1)[1])));
+																localGovee.SetModel((unsigned short*)(&((info->data + current_offset + 1)[1])));
 															case 0x04:	// Incomplete List of 32-bit Service Class UUIDs
 															case 0x05:	// Complete List of 32-bit Service Class UUID
 															case 0x06:	// Incomplete List of 128-bit Service Class UUIDs
@@ -4723,11 +5239,14 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 																localName.clear();
 																for (auto index = 1; index < *(info->data + current_offset); index++)
 																	localName.push_back(char((info->data + current_offset + 1)[index]));
-																localTemp.SetModel(localName);
-																if (localTemp.GetModel() != ThermometerType::Unknown)
+																if (String2ThermometerType(localName) != ThermometerType::Unknown)
+																	AllThermometers[info->bdaddr] = String2ThermometerType(localName);
+																if (AllThermometers.find(info->bdaddr) != AllThermometers.end())
 																{
-																	GoveeThermometers.insert_or_assign(info->bdaddr, localTemp.GetModel());
-																	AddressInGoveeSet = true;
+																	if (AllThermometers[info->bdaddr] == ThermometerType::RUUVI)
+																		localRuuvi.SetModel(localName);
+																	else
+																		localGovee.SetModel(localName);
 																}
 																if (ConsoleVerbosity > 2)
 																	ConsoleOutLine << " (Name) " << localName;
@@ -4768,38 +5287,36 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 																		for (auto& Data : ManufacturerData)
 																			ConsoleOutLine << std::setw(2) << int(Data);
 																	}
-																	if (localTemp.GetModel() == ThermometerType::Unknown)
+																	if (localGovee.GetModel() == ThermometerType::Unknown)
+																		if (AllThermometers.find(info->bdaddr) != AllThermometers.end())
+																			localGovee.SetModel(AllThermometers[info->bdaddr]);
+																	if (localGovee.ReadMSG(ManufacturerID, ManufacturerData))
 																	{
-																		auto foo = GoveeThermometers.find(info->bdaddr);
-																		if (foo != GoveeThermometers.end())
-																			localTemp.SetModel(foo->second);
-																	}
-																	if (localTemp.ReadMSG(ManufacturerID, ManufacturerData))
-																	{
-																		if (localTemp.GetModel() == ThermometerType::Unknown)
-																		{
-																			auto foo = GoveeThermometers.find(info->bdaddr);
-																			if (foo != GoveeThermometers.end())
-																				localTemp.SetModel(foo->second);
-																		}
-																		if ((TemperatureInAdvertisment = localTemp.IsValid()))
-																		{
-																			ConsoleOutLine << " " << localTemp.WriteConsole();
-																			std::queue<Govee_Temp> foo;
-																			auto ret = GoveeTemperatures.insert(std::pair<bdaddr_t, std::queue<Govee_Temp>>(info->bdaddr, foo));
-																			ret.first->second.push(localTemp);	// puts the measurement in the queue to be written to the log file
-																			AddressInGoveeSet = true;
-																			UpdateMRTGData(info->bdaddr, localTemp, GoveeMRTGLogs);	// puts the measurement in the fake MRTG data structure
-																			GoveeLastReading.insert_or_assign(info->bdaddr, localTemp);
-																		}
+																		if (localGovee.GetModel() == ThermometerType::Unknown)
+																			if (AllThermometers.find(info->bdaddr) != AllThermometers.end())
+																				localGovee.SetModel(AllThermometers[info->bdaddr]);
+																		ConsoleOutLine << " " << localGovee.WriteConsole();
+																		TemperatureInAdvertisment = localGovee.IsValid();
+																		std::queue<Govee_Temp> foo;
+																		auto ret = GoveeTemperatures.insert(std::pair<bdaddr_t, std::queue<Govee_Temp>>(info->bdaddr, foo));
+																		ret.first->second.push(localGovee);	// puts the measurement in the queue to be written to the log file
+																		GoveeDevices[info->bdaddr].SetLastReading(localGovee);
+																		GoveeDevices[info->bdaddr].SetMACAddress(info->bdaddr);
+																		GoveeDevices[info->bdaddr].SetBDAddrType(info->bdaddr_type);
+																		AllThermometers[info->bdaddr] = localGovee.GetModel();
+																		UpdateMRTGData(info->bdaddr, localGovee, GoveeMRTGLogs);	// puts the measurement in the fake MRTG data structure
 																	}
 																	else if (localRuuvi.ReadMSG(ManufacturerID, ManufacturerData))
 																	{
-																		TemperatureInAdvertisment = localRuuvi.IsValid();
-																		std::queue<Ruuvi_Tag> foo;
-																		auto ret = RuuviTags.insert(std::pair<bdaddr_t, std::queue<Ruuvi_Tag>>(info->bdaddr, foo));
-																		ret.first->second.push(localRuuvi);	// puts the measurement in the queue to be written to the log file
 																		ConsoleOutLine << " " << localRuuvi.WriteConsole();
+																		TemperatureInAdvertisment = localRuuvi.IsValid();
+																		std::queue<Ruuvi_Temp> foo;
+																		auto ret = RuuviTemperatures.insert(std::pair<bdaddr_t, std::queue<Ruuvi_Temp>>(info->bdaddr, foo));
+																		ret.first->second.push(localRuuvi);	// puts the measurement in the queue to be written to the log file
+																		RuuviDevices[info->bdaddr].SetLastReading(localRuuvi);
+																		RuuviDevices[info->bdaddr].SetMACAddress(info->bdaddr);
+																		RuuviDevices[info->bdaddr].SetBDAddrType(info->bdaddr_type);
+																		AllThermometers[info->bdaddr] = localRuuvi.GetModel();
 																		UpdateMRTGData(info->bdaddr, localRuuvi, RuuviMRTGLogs);	// puts the measurement in the fake MRTG data structure
 																	}
 																	else if (ConsoleVerbosity > 1)
@@ -4807,7 +5324,7 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 																}
 																break;
 															default:
-																if ((AddressInGoveeSet && (ConsoleVerbosity > 1)) || (ConsoleVerbosity > 2))
+																if (((AllThermometers.find(info->bdaddr) != AllThermometers.end()) && (ConsoleVerbosity > 1)) || (ConsoleVerbosity > 2))
 																{
 																	ConsoleOutLine << " (Other: " << std::hex << std::uppercase << std::setw(2) << std::setfill('0') << int(*(info->data + current_offset + 1)) << ") ";
 																	for (auto index = 1; index < *(info->data + current_offset); index++)
@@ -4817,35 +5334,75 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 															current_offset += data_len + 1;
 														}
 													}
+													switch (info->evt_type)
+													{
+													case 0x00:	// Connectable Undirected Advertising (0x00)
+														if (ConsoleVerbosity > 2)
+															ConsoleOutLine << " (Connectable Undirected Advertising)";
+														if (GoveeDevices.find(info->bdaddr) != GoveeDevices.end())
+															GoveeDevices[info->bdaddr].SetConnectable(true);
+														else if (RuuviDevices.find(info->bdaddr) != RuuviDevices.end())
+															RuuviDevices[info->bdaddr].SetConnectable(true);
+														break;
+													case 0x02:	// Scannable Undirected Advertising (0x02)
+														if (ConsoleVerbosity > 2)
+															ConsoleOutLine << " (Scannable Undirected Advertising)";
+														if (GoveeDevices.find(info->bdaddr) != GoveeDevices.end())
+															GoveeDevices[info->bdaddr].SetConnectable(false);
+														else if (RuuviDevices.find(info->bdaddr) != RuuviDevices.end())
+															RuuviDevices[info->bdaddr].SetConnectable(false);
+														break;
+													case 0x04:	// Scan Response (0x04)
+														if (ConsoleVerbosity > 2)
+															ConsoleOutLine << " (Scan Response)";
+														break;
+													default:
+														if (ConsoleVerbosity > 2)
+															ConsoleOutLine << ConsoleCyan << " (Unknown Event Type: " << std::hex << std::uppercase << std::setw(2) << std::setfill('0') << int(info->evt_type) << ")" << ConsoleReset;
+													}
 												}
 												if ((TemperatureInAdvertisment && (ConsoleVerbosity > 0)) || (ConsoleVerbosity > 2))
 													std::cout << ConsoleOutLine.str() << std::endl;
-												if (TemperatureInAdvertisment && (DaysBetweenDataDownload > 0) && AddressInGoveeSet && !LogDirectory.empty())
+												if (info->evt_type == 0x04 && // Scan Response (0x04)
+													(DaysBetweenDataDownload > 0) && 
+													(AllThermometers.find(info->bdaddr) != AllThermometers.end()) && 
+													!LogDirectory.empty())
 												{
-													int BatteryToRecord(0);
-													auto RecentTemperature = GoveeLastReading.find(info->bdaddr);
-													if (RecentTemperature != GoveeLastReading.end())
-														BatteryToRecord = RecentTemperature->second.GetBattery();
 													time_t LastDownloadTime(0);
-													auto CurrentDeviceMap = GoveeDevices.find(info->bdaddr);
-													if (CurrentDeviceMap == GoveeDevices.end())
+													// look up the last download time for this device. If we don't do this, then the device will be downloaded every time we see an advertisment from it, which is not good for battery life.
+													if (AllThermometers[info->bdaddr] == ThermometerType::RUUVI)
 													{
-														Govee_Device newdevice;
-														newdevice.SetMACAddress(info->bdaddr);
-														GoveeDevices.insert(std::make_pair(info->bdaddr, newdevice));
-														CurrentDeviceMap = GoveeDevices.find(info->bdaddr);
+														if (RuuviDevices.find(info->bdaddr) != RuuviDevices.end())
+															LastDownloadTime = RuuviDevices[info->bdaddr].GetLastDownload();
 													}
-													LastDownloadTime = CurrentDeviceMap->second.GetLastDownload();
+													else
+													{
+														if (GoveeDevices.find(info->bdaddr) != GoveeDevices.end())
+															LastDownloadTime = GoveeDevices[info->bdaddr].GetLastDownload();
+													}
 													time_t TimeNow(0);
 													time(&TimeNow);
 													// Don't try to download more often than once a week, because it uses more battery than just the advertisments
 													if (difftime(TimeNow, LastDownloadTime) > (60 * 60 * 24 * DaysBetweenDataDownload))
 													{
-														bt_LEScan(BlueToothDevice_Handle, false, BT_WhiteList, HCI_Passive_Scanning);
-														time_t DownloadTime = BlueZ_HCI_ConnectAndDownload(BlueToothDevice_Handle, CurrentDeviceMap->second, BatteryToRecord);
-														if (DownloadTime > 0)
-															CurrentDeviceMap->second.SetLastDownload(DownloadTime);
-														btRVal = bt_LEScan(BlueToothDevice_Handle, true, BT_WhiteList, HCI_Passive_Scanning);
+														if (AllThermometers[info->bdaddr] == ThermometerType::RUUVI)
+														{
+															if (RuuviDevices.find(info->bdaddr) != RuuviDevices.end())
+															{
+																auto DownloadTime = BlueZ_HCI_ConnectAndDownload(BlueToothDevice_Handle, RuuviDevices[info->bdaddr]);
+																if (DownloadTime > 0)
+																	RuuviDevices[info->bdaddr].SetLastDownload(DownloadTime);
+															}
+														}
+														else
+														{ 
+															if (GoveeDevices.find(info->bdaddr) != GoveeDevices.end())
+															{
+																auto DownloadTime = BlueZ_HCI_ConnectAndDownload(BlueToothDevice_Handle, GoveeDevices[info->bdaddr]);
+																if (DownloadTime > 0)
+																	GoveeDevices[info->bdaddr].SetLastDownload(DownloadTime);
+															}
+														}
 														if (btRVal < 0)
 														{
 															bRun = false; // rely on inetd to restart entire process
@@ -4868,12 +5425,12 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 										else if (bRun && (errno == EAGAIN))
 										{
 											// EAGAIN : Resource temporarily unavailable (may be the same value as EWOULDBLOCK) (POSIX.1-2001).
-											std::cerr << "Error: " << strerror(errno) << " (" << errno << ")" << std::endl;
+											std::cerr << ConsoleRed << "Error: " << strerror(errno) << " (" << errno << ")" << ConsoleReset << std::endl;
 										}
 										else if (errno == EINTR)
 										{
 											// EINTR : Interrupted function call (POSIX.1-2001); see signal(7).
-											std::cerr << "Error: " << strerror(errno) << " (" << errno << ")" << std::endl;
+											std::cerr << ConsoleRed<< "Error: " << strerror(errno) << " (" << errno << ")" << ConsoleReset << std::endl;
 											bRun = false;
 										}
 									}
@@ -4894,9 +5451,9 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 										std::cout << "[" << getTimeISO8601(true) << "] " << std::dec << LogFileTime << " seconds or more have passed. Writing LOG Files" << std::endl;
 									TimeStart = TimeNow;
 									GenerateLogFile(GoveeTemperatures);
-									GeneratePersistenceFile(GoveeThermometers, GoveeDevices);
+									GeneratePersistenceFile(AllThermometers, GoveeDevices, RuuviDevices);
 									GenerateCacheFile(GoveeMRTGLogs); // flush FakeMRTG data to cache files
-									GenerateLogFile(RuuviTags);
+									GenerateLogFile(RuuviTemperatures);
 									GenerateCacheFile(RuuviMRTGLogs); // flush FakeMRTG data to cache files
 									if (bMonitorLoggingDirectory)
 										MonitorLoggedData();
@@ -4925,8 +5482,8 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 			}
 			hci_close_dev(BlueToothDevice_Handle);
 			GenerateLogFile(GoveeTemperatures); // flush contents of accumulated map to logfiles
-			GeneratePersistenceFile(GoveeThermometers, GoveeDevices);
-			GenerateLogFile(RuuviTags); // flush contents of accumulated map to logfiles
+			GeneratePersistenceFile(AllThermometers, GoveeDevices, RuuviDevices);
+			GenerateLogFile(RuuviTemperatures); // flush contents of accumulated map to logfiles
 		}
 
 		if (ConsoleVerbosity > 1)
@@ -5414,11 +5971,12 @@ void bluez_enable_notifications(DBusConnection* dbus_conn, const char* adapter_p
 		{
 			for (auto& [UUID, Path] : GoveeDevice->second.bluez_Characteristics)
 			{
-				if (!UUID.compare("494e5445-4c4c-495f-524f-434b535f2011") ||
-					!UUID.compare("494e5445-4c4c-495f-524f-434b535f2012") ||
-					!UUID.compare("494e5445-4c4c-495f-524f-434b535f2013") ||
-					!UUID.compare("00010203-0405-0607-0809-0a0b0c0d2b10") ||
-					!UUID.compare("02f00000-0000-0000-0000-00000000ff02"))
+				if (!UUID.compare("494e5445-4c4c-495f-524f-434b535f2011") ||	// Govee Device Characteristic
+					!UUID.compare("494e5445-4c4c-495f-524f-434b535f2012") ||	// Govee Command Characteristic
+					!UUID.compare("494e5445-4c4c-495f-524f-434b535f2013") ||	// Govee Data Characteristic
+					!UUID.compare("00010203-0405-0607-0809-0a0b0c0d2b10") ||	// Govee Authentication Notify Characteristic
+					!UUID.compare("02f00000-0000-0000-0000-00000000ff02") ||	// TELINK_OTA Characteristic
+					!UUID.compare("6e400003-b5a3-f393-e0a9-e50e24dcca9e"))		// Ruuvi Nordic UART RX Characteristic
 				{
 					DBusMessage* dbus_msg_enable_notification = dbus_message_new_method_call("org.bluez", Path.c_str(), "org.bluez.GattCharacteristic1", "StartNotify");
 					DBusError dbus_error;
@@ -5620,323 +6178,418 @@ void bluez_device_download(DBusConnection* dbus_conn, const char* adapter_path, 
 	//ssJunk << bluez_bdaddr2DevicePath(adapter_path, dbusBTAddress) << "/service" << std::hex << std::uppercase << std::setw(2) << std::setfill('0') << 0x1b << "/char" << std::setw(4) << 0x15;
 	//const std::string ObjectPathGattCharacteristic(ssJunk.str());
 
-	auto GoveeDevice = GoveeDevices.find(dbusBTAddress);
-	if (GoveeDevice != GoveeDevices.end())
-	if (GoveeDevice->second.bluez_Characteristics.size() > 0)
+	auto DeviceTypeMap = AllThermometers.find(dbusBTAddress);
+	if (DeviceTypeMap != AllThermometers.end())
 	{
-		// The Commands are on a different characteristic from the historical data.
-		// It appears I can request one response at a time per characteristic
-		//bluez_Write_Command(dbus_conn, adapter_path, dbusBTAddress, 0x0e); // Request Firmware Version
-		//bluez_Write_Command(dbus_conn, adapter_path, dbusBTAddress, 0x0d); // Request Hardware Version
-		//bluez_Write_Command(dbus_conn, adapter_path, dbusBTAddress, 0x08); // Request battery level
-		//bluez_Write_Command(dbus_conn, adapter_path, dbusBTAddress, 0x0c); // Request Request MAC address and serial
-		//bluez_Write_Command(dbus_conn, adapter_path, dbusBTAddress, 0x07); // Request temperature offset
-		//bluez_Write_Command(dbus_conn, adapter_path, dbusBTAddress, 0x06); // Request humidity offset
-		//bluez_Write_Command(dbus_conn, adapter_path, dbusBTAddress, 0x04); // Request temperature alarm config
-		//bluez_Write_Command(dbus_conn, adapter_path, dbusBTAddress, 0x03); // Request humidity alarm config
-
-		auto GoveeDataControl = GoveeDevice->second.bluez_Characteristics.find("494e5445-4c4c-495f-524f-434b535f2012");
-		if (GoveeDataControl != GoveeDevice->second.bluez_Characteristics.end())
+		if ((DeviceTypeMap->second != ThermometerType::Unknown) && (DeviceTypeMap->second != ThermometerType::RUUVI))
 		{
-			// https://stackoverflow.com/questions/44135462/org-bluez-gattcharacteristic1-writevalue-method
-			// https://git.kernel.org/pub/scm/bluetooth/bluez.git/tree/doc/org.bluez.GattCharacteristic.rst
-			// parameter should have a signature of aya{sv}
-			DBusMessage* dbus_msg_write = dbus_message_new_method_call("org.bluez", GoveeDataControl->second.c_str(), "org.bluez.GattCharacteristic1", "WriteValue");
-			DBusMessageIter iterParameter;
-			dbus_message_iter_init_append(dbus_msg_write, &iterParameter);
-			DBusMessageIter iterArray;
-			// build parameter that matches the signature "ay"
-			dbus_message_iter_open_container(&iterParameter, DBUS_TYPE_ARRAY, DBUS_TYPE_BYTE_AS_STRING, &iterArray);
-			std::array<uint8_t, 20> buf{ 0x33, 0x01 };
-			time_t TimeDownloadStart(0);
-			time(&TimeDownloadStart);
-			TimeDownloadStart = (TimeDownloadStart / 60) * 60; // trick to align time on minute interval
-			uint16_t DataPointsToRequest = 0xffff;
-			time_t LastDownloadTime = 0;
-			auto CurrentDeviceMap = GoveeDevices.find(dbusBTAddress);
-			if (CurrentDeviceMap != GoveeDevices.end())
-				LastDownloadTime = CurrentDeviceMap->second.GetLastDownload();
-			if (((TimeDownloadStart - LastDownloadTime) / 60) < 0xffff)
-				DataPointsToRequest = (TimeDownloadStart - LastDownloadTime) / 60;
-#ifdef DEBUG
-			DataPointsToRequest = 123; // this saves a huge amount of time
-#endif // DEBUG
-			buf[2] = uint8_t(DataPointsToRequest >> 8);	// high byte of requested start time
-			buf[3] = uint8_t(DataPointsToRequest);		// low byte of requested start time
-			buf[5] = uint8_t(0x01);						// low byte of requested stop time. buf[4] is high byte of requested stop time, it's already 0.
-			// Create a checksum in the last byte by XOR each of the buffer bytes.
-			buf.back() = 0;
-			for (auto index = std::size_t(0); index < buf.size() - 1; index++)
-				buf.back() ^= buf[index];
-			std::array<uint8_t, 16> SessionKey{ GoveeDevice->second.GetSessionKey() };
-			buf = encrypt_packet(buf, SessionKey);
-			for (auto& a : buf)
-				dbus_message_iter_append_basic(&iterArray, DBUS_TYPE_BYTE, &a);
-			dbus_message_iter_close_container(&iterParameter, &iterArray);
-			// https://github.com/szeged/blurz/issues/7
-			// https://www.bluez.org/bluez-5-api-introduction-and-porting-guide/
-			// https://stackoverflow.com/questions/44135462/org-bluez-gattcharacteristic1-writevalue-method
-			// https://stackoverflow.com/questions/70934170/bluez-5-migration-discoverservices-does-not-exist
-
-			// build parameter that matches the signature "a{sv}"
-			// https://stackoverflow.com/questions/29973486/d-bus-how-to-create-and-send-a-dict
-			DBusMessageIter iterArray2;
-			dbus_message_iter_open_container(&iterParameter, DBUS_TYPE_ARRAY, "{sv}", &iterArray2);
-			DBusMessageIter iterDict;
-			dbus_message_iter_open_container(&iterArray2, DBUS_TYPE_DICT_ENTRY, NULL, &iterDict);
-			const char* Key = "type";
-			dbus_message_iter_append_basic(&iterDict, DBUS_TYPE_STRING, static_cast<void*>(&Key));
-			DBusMessageIter iterVariant;
-			dbus_message_iter_open_container(&iterDict, DBUS_TYPE_VARIANT, DBUS_TYPE_STRING_AS_STRING, &iterVariant);
-			const char* Value = "request";
-			dbus_message_iter_append_basic(&iterVariant, DBUS_TYPE_STRING, static_cast<void*>(&Value));
-			dbus_message_iter_close_container(&iterDict, &iterVariant);
-			dbus_message_iter_close_container(&iterArray2, &iterDict);
-#ifdef WRITEVALUE_OFFSET
-			DBusMessageIter iterDict2;
-			dbus_message_iter_open_container(&iterArray2, DBUS_TYPE_DICT_ENTRY, NULL, &iterDict2);
-			const char* Key = "offset";
-			dbus_message_iter_append_basic(&iterDict2, DBUS_TYPE_STRING, static_cast<void*>(&Key));
-			DBusMessageIter iterVariant;
-			dbus_message_iter_open_container(&iterDict2, DBUS_TYPE_VARIANT, DBUS_TYPE_UINT16_AS_STRING, &iterVariant);
-			uint16_t Value = 0;
-			dbus_message_iter_append_basic(&iterVariant, DBUS_TYPE_UINT16, static_cast<void*>(&Value));
-			dbus_message_iter_close_container(&iterDict2, &iterVariant);
-			dbus_message_iter_close_container(&iterArray2, &iterDict2);
-#endif // WRITEVALUE_OFFSET
-			dbus_message_iter_close_container(&iterParameter, &iterArray2);
-
-			DBusError dbus_error;
-			dbus_error_init(&dbus_error);
-			dbus_connection_send(dbus_conn, dbus_msg_write, nullptr);
-			if (dbus_error_is_set(&dbus_error))
-			{
-				ssOutput << ": Error: " << dbus_error.message << " " << __FILE__ << "(" << __LINE__ << ")" << std::endl;
-				dbus_error_free(&dbus_error);
-			}
-			if (ConsoleVerbosity > 3)
-			{
-				ssOutput << "[                   ] " << dbus_message_get_path(dbus_msg_write) << ": " << dbus_message_get_interface(dbus_msg_write) << ": " << dbus_message_get_member(dbus_msg_write);
-				ssOutput << ": " << std::hex;
-				buf = decrypt_packet(buf, SessionKey);
-				for (auto& iterator : buf)
-					ssOutput << std::setfill('0') << std::setw(2) << unsigned(iterator);
-				ssOutput << std::dec << std::endl;
-			}
-			dbus_message_unref(dbus_msg_write);
-
-			if (ConsoleVerbosity > 0)
-				ssOutput << "[" << getTimeISO8601(true) << "] ";
-			ssOutput << "Request Download from device: [" << ba2string(dbusBTAddress) << "]";
-			ssOutput << " " << timeToExcelLocal(TimeDownloadStart-(DataPointsToRequest*60)) << " " << timeToExcelLocal(TimeDownloadStart);
-			ssOutput << " (" << std::dec << DataPointsToRequest << ")";
-			auto downloadtype = GoveeThermometers.find(dbusBTAddress);
-			if (downloadtype != GoveeThermometers.end())
-				ssOutput << " " << ThermometerType2String(downloadtype->second);
-			ssOutput << std::endl;
-		}
-	}
-#ifdef OLD_GET_UUIDS
-	const std::string ObjectPathDevice(bluez_bdaddr2DevicePath(adapter_path, dbusBTAddress));
-	DBusMessage* dbus_msg_getall_services = dbus_message_new_method_call("org.bluez", ObjectPathDevice.c_str(), "org.freedesktop.DBus.Properties", "Get");
-	DBusMessageIter iterParameter;
-	dbus_message_iter_init_append(dbus_msg_getall_services, &iterParameter);
-	const char* cpDevice = "org.bluez.Device1";
-	dbus_message_iter_append_basic(&iterParameter, DBUS_TYPE_STRING, &cpDevice);
-	const char* cpServiceData = "UUIDs";
-	dbus_message_iter_append_basic(&iterParameter, DBUS_TYPE_STRING, &cpServiceData);
-	DBusError dbus_error;
-	dbus_error_init(&dbus_error); // https://dbus.freedesktop.org/doc/api/html/group__DBusErrors.html#ga8937f0b7cdf8554fa6305158ce453fbe
-	DBusMessage* dbus_reply_getall_services = dbus_connection_send_with_reply_and_block(dbus_conn, dbus_msg_getall_services, DBUS_TIMEOUT_USE_DEFAULT, &dbus_error); // https://dbus.freedesktop.org/doc/api/html/group__DBusConnection.html#ga8d6431f17a9e53c9446d87c2ba8409f0
-	if (ConsoleVerbosity > 0)
-		ssOutput << "[-------------------] ";
-	ssOutput << dbus_message_get_path(dbus_msg_getall_services) << ": " << dbus_message_get_interface(dbus_msg_getall_services) << ": " << dbus_message_get_member(dbus_msg_getall_services);
-	ssOutput << " " << std::string(cpDevice) << " " << std::string(cpServiceData);
-	if (!dbus_reply_getall_services)
-	{
-		if (dbus_error_is_set(&dbus_error))
-		{
-			ssOutput << ": Error: " << dbus_error.message << " " << __FILE__ << "(" << __LINE__ << ")" << std::endl;
-			dbus_error_free(&dbus_error);
-		}
-	}
-	else
-	{
-		const std::string dbus_reply_Signature(dbus_message_get_signature(dbus_reply_getall_services));
-		ssOutput << ": Reply Signature (" << dbus_reply_Signature << ")" << std::endl;
-		/*
-		    What is returned is a variant with an array of strings, each string being the UUID of a service.
-			[2025-02-04T20:51:28] [A4:C1:38:DC:CC:3D] (Temp) 17.9°C (Humidity)  47.8% (Battery) 100% (GVH5174)
-			[                   ] bluez_device_connect /org/bluez/hci0 A4:C1:38:DC:CC:3D
-			[-------------------] /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D: org.bluez.Device1: Connect
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_PropertiesChanged org.bluez.Device1
-			[                   ] [A4:C1:38:DC:CC:3D] Connected: true
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service0008 org.freedesktop.DBus.Introspectable
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service0008 org.bluez.GattService1
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service0008 org.freedesktop.DBus.Properties
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service0008/char0009 org.freedesktop.DBus.Introspectable
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service0008/char0009 org.bluez.GattCharacteristic1
-			[                   ] [A4:C1:38:DC:CC:3D] UUID: 00002a05-0000-1000-8000-00805f9b34fb
-			[                   ] [A4:C1:38:DC:CC:3D] Service
-			[                   ] [A4:C1:38:DC:CC:3D] Value
-			[                   ] [A4:C1:38:DC:CC:3D] Notifying
-			[                   ] [A4:C1:38:DC:CC:3D] Flags
-			[                   ] [A4:C1:38:DC:CC:3D] MTU
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service0008/char0009 org.freedesktop.DBus.Properties
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service0008/char0009/desc000b org.freedesktop.DBus.Introspectable
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service0008/char0009/desc000b org.bluez.GattDescriptor1
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service0008/char0009/desc000b org.freedesktop.DBus.Properties
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000c org.freedesktop.DBus.Introspectable
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000c org.bluez.GattService1
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000c org.freedesktop.DBus.Properties
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000c/char000d org.freedesktop.DBus.Introspectable
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000c/char000d org.bluez.GattCharacteristic1
-			[                   ] [A4:C1:38:DC:CC:3D] UUID: 00002a50-0000-1000-8000-00805f9b34fb
-			[                   ] [A4:C1:38:DC:CC:3D] Service
-			[                   ] [A4:C1:38:DC:CC:3D] Value
-			[                   ] [A4:C1:38:DC:CC:3D] Flags
-			[                   ] [A4:C1:38:DC:CC:3D] MTU
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000c/char000d org.freedesktop.DBus.Properties
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f org.freedesktop.DBus.Introspectable
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f org.bluez.GattService1
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f org.freedesktop.DBus.Properties
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0010 org.freedesktop.DBus.Introspectable
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0010 org.bluez.GattCharacteristic1
-			[                   ] [A4:C1:38:DC:CC:3D] UUID: 494e5445-4c4c-495f-524f-434b535f2011
-			[                   ] [A4:C1:38:DC:CC:3D] Service
-			[                   ] [A4:C1:38:DC:CC:3D] Value
-			[                   ] [A4:C1:38:DC:CC:3D] Notifying
-			[                   ] [A4:C1:38:DC:CC:3D] Flags
-			[                   ] [A4:C1:38:DC:CC:3D] NotifyAcquired
-			[                   ] [A4:C1:38:DC:CC:3D] MTU
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0010 org.freedesktop.DBus.Properties
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0010/desc0012 org.freedesktop.DBus.Introspectable
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0010/desc0012 org.bluez.GattDescriptor1
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0010/desc0012 org.freedesktop.DBus.Properties
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0010/desc0013 org.freedesktop.DBus.Introspectable
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0010/desc0013 org.bluez.GattDescriptor1
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0010/desc0013 org.freedesktop.DBus.Properties
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0014 org.freedesktop.DBus.Introspectable
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0014 org.bluez.GattCharacteristic1
-			[                   ] [A4:C1:38:DC:CC:3D] UUID: 494e5445-4c4c-495f-524f-434b535f2012
-			[                   ] [A4:C1:38:DC:CC:3D] Service
-			[                   ] [A4:C1:38:DC:CC:3D] Value
-			[                   ] [A4:C1:38:DC:CC:3D] Notifying
-			[                   ] [A4:C1:38:DC:CC:3D] Flags
-			[                   ] [A4:C1:38:DC:CC:3D] NotifyAcquired
-			[                   ] [A4:C1:38:DC:CC:3D] MTU
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0014 org.freedesktop.DBus.Properties
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0014/desc0016 org.freedesktop.DBus.Introspectable
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0014/desc0016 org.bluez.GattDescriptor1
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0014/desc0016 org.freedesktop.DBus.Properties
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0014/desc0017 org.freedesktop.DBus.Introspectable
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0014/desc0017 org.bluez.GattDescriptor1
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0014/desc0017 org.freedesktop.DBus.Properties
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0018 org.freedesktop.DBus.Introspectable
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0018 org.bluez.GattCharacteristic1
-			[                   ] [A4:C1:38:DC:CC:3D] UUID: 494e5445-4c4c-495f-524f-434b535f2013
-			[                   ] [A4:C1:38:DC:CC:3D] Service
-			[                   ] [A4:C1:38:DC:CC:3D] Value
-			[                   ] [A4:C1:38:DC:CC:3D] Notifying
-			[                   ] [A4:C1:38:DC:CC:3D] Flags
-			[                   ] [A4:C1:38:DC:CC:3D] NotifyAcquired
-			[                   ] [A4:C1:38:DC:CC:3D] MTU
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0018 org.freedesktop.DBus.Properties
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0018/desc001a org.freedesktop.DBus.Introspectable
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0018/desc001a org.bluez.GattDescriptor1
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0018/desc001a org.freedesktop.DBus.Properties
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0018/desc001b org.freedesktop.DBus.Introspectable
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0018/desc001b org.bluez.GattDescriptor1
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0018/desc001b org.freedesktop.DBus.Properties
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service001c org.freedesktop.DBus.Introspectable
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service001c org.bluez.GattService1
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service001c org.freedesktop.DBus.Properties
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service001c/char001d org.freedesktop.DBus.Introspectable
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service001c/char001d org.bluez.GattCharacteristic1
-			[                   ] [A4:C1:38:DC:CC:3D] UUID: 00010203-0405-0607-0809-0a0b0c0d2b12
-			[                   ] [A4:C1:38:DC:CC:3D] Service
-			[                   ] [A4:C1:38:DC:CC:3D] Value
-			[                   ] [A4:C1:38:DC:CC:3D] Flags
-			[                   ] [A4:C1:38:DC:CC:3D] WriteAcquired
-			[                   ] [A4:C1:38:DC:CC:3D] MTU
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service001c/char001d org.freedesktop.DBus.Properties
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service001c/char001d/desc001f org.freedesktop.DBus.Introspectable
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service001c/char001d/desc001f org.bluez.GattDescriptor1
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service001c/char001d/desc001f org.freedesktop.DBus.Properties
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_PropertiesChanged org.bluez.Device1
-			[                   ] [A4:C1:38:DC:CC:3D] UUIDs: 00001800-0000-1000-8000-00805f9b34fb
-			[                   ] [A4:C1:38:DC:CC:3D] UUIDs: 00001801-0000-1000-8000-00805f9b34fb
-			[                   ] [A4:C1:38:DC:CC:3D] UUIDs: 0000180a-0000-1000-8000-00805f9b34fb
-			[                   ] [A4:C1:38:DC:CC:3D] UUIDs: 00010203-0405-0607-0809-0a0b0c0d1912
-			[                   ] [A4:C1:38:DC:CC:3D] UUIDs: 494e5445-4c4c-495f-524f-434b535f4857
-			[                   ] [A4:C1:38:DC:CC:3D] ServicesResolved: true
-			[                   ] bluez_device_download /org/bluez/hci0 A4:C1:38:DC:CC:3D
-			[-------------------] /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D: org.freedesktop.DBus.Properties: Get org.bluez.Device1 UUIDs: Reply Signature (v)
-			[                   ] [A4:C1:38:DC:CC:3D] UUID: 00001800-0000-1000-8000-00805f9b34fb
-			[                   ] [A4:C1:38:DC:CC:3D] UUID: 00001801-0000-1000-8000-00805f9b34fb
-			[                   ] [A4:C1:38:DC:CC:3D] UUID: 0000180a-0000-1000-8000-00805f9b34fb
-			[                   ] [A4:C1:38:DC:CC:3D] UUID: 00010203-0405-0607-0809-0a0b0c0d1912
-			[                   ] [A4:C1:38:DC:CC:3D] UUID: 494e5445-4c4c-495f-524f-434b535f4857
-			[                   ] bluez_device_disconnect /org/bluez/hci0 A4:C1:38:DC:CC:3D
-			[-------------------] /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D: org.bluez.Device1: Disconnect
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_PropertiesChanged org.bluez.Device1
-			[                   ] [A4:C1:38:DC:CC:3D] Modalias
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_PropertiesChanged org.bluez.Device1
-			[                   ] [A4:C1:38:DC:CC:3D] ServicesResolved: false
-			[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_PropertiesChanged org.bluez.Device1
-			[                   ] [A4:C1:38:DC:CC:3D] Connected: false
-		*/
-		DBusMessageIter reply_iter;
-		dbus_message_iter_init(dbus_reply_getall_services, &reply_iter);
-		if (DBUS_TYPE_VARIANT == dbus_message_iter_get_arg_type(&reply_iter))
-		{
-			DBusMessageIter variant_iter;
-			dbus_message_iter_recurse(&reply_iter, &variant_iter);
-			auto type = dbus_message_iter_get_arg_type(&variant_iter);
-			switch (type) 
-			{
-				case DBUS_TYPE_STRING:
+			auto GoveeDevice = GoveeDevices.find(dbusBTAddress);
+			if (GoveeDevice != GoveeDevices.end())
+				if (GoveeDevice->second.bluez_Characteristics.size() > 0)
 				{
-					const char* str;
-					dbus_message_iter_get_basic(&variant_iter, &str);
-					ssOutput << " Decoded string: " << str << std::endl;
-					break;
-				}
-				case DBUS_TYPE_INT32:
-				{
-					int32_t value;
-					dbus_message_iter_get_basic(&variant_iter, &value);
-					ssOutput << " Decoded int32: " << value << std::endl;
-					break;
-				}
-				case DBUS_TYPE_ARRAY:
-				{
-					DBusMessageIter array_iter;
-					dbus_message_iter_recurse(&variant_iter, &array_iter);
-					do
+					// The Commands are on a different characteristic from the historical data.
+					// It appears I can request one response at a time per characteristic
+					//bluez_Write_Command(dbus_conn, adapter_path, dbusBTAddress, 0x0e); // Request Firmware Version
+					//bluez_Write_Command(dbus_conn, adapter_path, dbusBTAddress, 0x0d); // Request Hardware Version
+					//bluez_Write_Command(dbus_conn, adapter_path, dbusBTAddress, 0x08); // Request battery level
+					//bluez_Write_Command(dbus_conn, adapter_path, dbusBTAddress, 0x0c); // Request Request MAC address and serial
+					//bluez_Write_Command(dbus_conn, adapter_path, dbusBTAddress, 0x07); // Request temperature offset
+					//bluez_Write_Command(dbus_conn, adapter_path, dbusBTAddress, 0x06); // Request humidity offset
+					//bluez_Write_Command(dbus_conn, adapter_path, dbusBTAddress, 0x04); // Request temperature alarm config
+					//bluez_Write_Command(dbus_conn, adapter_path, dbusBTAddress, 0x03); // Request humidity alarm config
+
+					auto GoveeDataControl = GoveeDevice->second.bluez_Characteristics.find("494e5445-4c4c-495f-524f-434b535f2012");
+					if (GoveeDataControl != GoveeDevice->second.bluez_Characteristics.end())
 					{
-						if (DBUS_TYPE_STRING == dbus_message_iter_get_arg_type(&array_iter))
+						// https://stackoverflow.com/questions/44135462/org-bluez-gattcharacteristic1-writevalue-method
+						// https://git.kernel.org/pub/scm/bluetooth/bluez.git/tree/doc/org.bluez.GattCharacteristic.rst
+						// parameter should have a signature of aya{sv}
+						DBusMessage* dbus_msg_write = dbus_message_new_method_call("org.bluez", GoveeDataControl->second.c_str(), "org.bluez.GattCharacteristic1", "WriteValue");
+						DBusMessageIter iterParameter;
+						dbus_message_iter_init_append(dbus_msg_write, &iterParameter);
+						DBusMessageIter iterArray;
+						// build parameter that matches the signature "ay"
+						dbus_message_iter_open_container(&iterParameter, DBUS_TYPE_ARRAY, DBUS_TYPE_BYTE_AS_STRING, &iterArray);
+						std::array<uint8_t, 20> buf{ 0x33, 0x01 };
+						time_t TimeDownloadStart(0);
+						time(&TimeDownloadStart);
+						TimeDownloadStart = (TimeDownloadStart / 60) * 60; // trick to align time on minute interval
+						uint16_t DataPointsToRequest = 0xffff;
+						time_t LastDownloadTime = 0;
+						auto CurrentDeviceMap = GoveeDevices.find(dbusBTAddress);
+						if (CurrentDeviceMap != GoveeDevices.end())
+							LastDownloadTime = CurrentDeviceMap->second.GetLastDownload();
+						if (((TimeDownloadStart - LastDownloadTime) / 60) < 0xffff)
+							DataPointsToRequest = (TimeDownloadStart - LastDownloadTime) / 60;
+#ifdef DEBUG
+						DataPointsToRequest = 123; // this saves a huge amount of time
+#endif // DEBUG
+						buf[2] = uint8_t(DataPointsToRequest >> 8);	// high byte of requested start time
+						buf[3] = uint8_t(DataPointsToRequest);		// low byte of requested start time
+						buf[5] = uint8_t(0x01);						// low byte of requested stop time. buf[4] is high byte of requested stop time, it's already 0.
+						// Create a checksum in the last byte by XOR each of the buffer bytes.
+						buf.back() = 0;
+						for (auto index = std::size_t(0); index < buf.size() - 1; index++)
+							buf.back() ^= buf[index];
+						std::array<uint8_t, 16> SessionKey{ GoveeDevice->second.GetSessionKey() };
+						buf = encrypt_packet(buf, SessionKey);
+						for (auto& a : buf)
+							dbus_message_iter_append_basic(&iterArray, DBUS_TYPE_BYTE, &a);
+						dbus_message_iter_close_container(&iterParameter, &iterArray);
+						// https://github.com/szeged/blurz/issues/7
+						// https://www.bluez.org/bluez-5-api-introduction-and-porting-guide/
+						// https://stackoverflow.com/questions/44135462/org-bluez-gattcharacteristic1-writevalue-method
+						// https://stackoverflow.com/questions/70934170/bluez-5-migration-discoverservices-does-not-exist
+
+						// build parameter that matches the signature "a{sv}"
+						// https://stackoverflow.com/questions/29973486/d-bus-how-to-create-and-send-a-dict
+						DBusMessageIter iterArray2;
+						dbus_message_iter_open_container(&iterParameter, DBUS_TYPE_ARRAY, "{sv}", &iterArray2);
+						DBusMessageIter iterDict;
+						dbus_message_iter_open_container(&iterArray2, DBUS_TYPE_DICT_ENTRY, NULL, &iterDict);
+						const char* Key = "type";
+						dbus_message_iter_append_basic(&iterDict, DBUS_TYPE_STRING, static_cast<void*>(&Key));
+						DBusMessageIter iterVariant;
+						dbus_message_iter_open_container(&iterDict, DBUS_TYPE_VARIANT, DBUS_TYPE_STRING_AS_STRING, &iterVariant);
+						const char* Value = "request";
+						dbus_message_iter_append_basic(&iterVariant, DBUS_TYPE_STRING, static_cast<void*>(&Value));
+						dbus_message_iter_close_container(&iterDict, &iterVariant);
+						dbus_message_iter_close_container(&iterArray2, &iterDict);
+#ifdef WRITEVALUE_OFFSET
+						DBusMessageIter iterDict2;
+						dbus_message_iter_open_container(&iterArray2, DBUS_TYPE_DICT_ENTRY, NULL, &iterDict2);
+						const char* Key = "offset";
+						dbus_message_iter_append_basic(&iterDict2, DBUS_TYPE_STRING, static_cast<void*>(&Key));
+						DBusMessageIter iterVariant;
+						dbus_message_iter_open_container(&iterDict2, DBUS_TYPE_VARIANT, DBUS_TYPE_UINT16_AS_STRING, &iterVariant);
+						uint16_t Value = 0;
+						dbus_message_iter_append_basic(&iterVariant, DBUS_TYPE_UINT16, static_cast<void*>(&Value));
+						dbus_message_iter_close_container(&iterDict2, &iterVariant);
+						dbus_message_iter_close_container(&iterArray2, &iterDict2);
+#endif // WRITEVALUE_OFFSET
+						dbus_message_iter_close_container(&iterParameter, &iterArray2);
+
+						DBusError dbus_error;
+						dbus_error_init(&dbus_error);
+						dbus_connection_send(dbus_conn, dbus_msg_write, nullptr);
+						if (dbus_error_is_set(&dbus_error))
 						{
-							const char* str;
-							dbus_message_iter_get_basic(&array_iter, &str);
-							ssOutput << "[                   ] [" << ba2string(dbusBTAddress) << "] UUID: " << str << std::endl;
+							ssOutput << ": Error: " << dbus_error.message << " " << __FILE__ << "(" << __LINE__ << ")" << std::endl;
+							dbus_error_free(&dbus_error);
 						}
-						else 
-							ssOutput << " " << dbus_message_iter_type_to_string(dbus_message_iter_get_arg_type(&array_iter));
-					} while (dbus_message_iter_next(&array_iter));
-					break;
+						if (ConsoleVerbosity > 3)
+						{
+							ssOutput << "[                   ] " << dbus_message_get_path(dbus_msg_write) << ": " << dbus_message_get_interface(dbus_msg_write) << ": " << dbus_message_get_member(dbus_msg_write);
+							ssOutput << ": " << std::hex;
+							buf = decrypt_packet(buf, SessionKey);
+							for (auto& iterator : buf)
+								ssOutput << std::setfill('0') << std::setw(2) << unsigned(iterator);
+							ssOutput << std::dec << std::endl;
+						}
+						dbus_message_unref(dbus_msg_write);
+
+						if (ConsoleVerbosity > 0)
+							ssOutput << "[" << getTimeISO8601(true) << "] ";
+						ssOutput << "Request Download from device: [" << ba2string(dbusBTAddress) << "]";
+						ssOutput << " " << timeToExcelLocal(TimeDownloadStart - (DataPointsToRequest * 60)) << " " << timeToExcelLocal(TimeDownloadStart);
+						ssOutput << " (" << std::dec << DataPointsToRequest << ")";
+						auto downloadtype = AllThermometers.find(dbusBTAddress);
+						if (downloadtype != AllThermometers.end())
+							ssOutput << " " << ThermometerType2String(downloadtype->second);
+						ssOutput << std::endl;
+					}
 				}
-				// Add more cases as needed for other types
-				default:
-					ssOutput << " Unsupported variant type: " << dbus_message_iter_type_to_string(type);
-					break;
+#ifdef OLD_GET_UUIDS
+			const std::string ObjectPathDevice(bluez_bdaddr2DevicePath(adapter_path, dbusBTAddress));
+			DBusMessage* dbus_msg_getall_services = dbus_message_new_method_call("org.bluez", ObjectPathDevice.c_str(), "org.freedesktop.DBus.Properties", "Get");
+			DBusMessageIter iterParameter;
+			dbus_message_iter_init_append(dbus_msg_getall_services, &iterParameter);
+			const char* cpDevice = "org.bluez.Device1";
+			dbus_message_iter_append_basic(&iterParameter, DBUS_TYPE_STRING, &cpDevice);
+			const char* cpServiceData = "UUIDs";
+			dbus_message_iter_append_basic(&iterParameter, DBUS_TYPE_STRING, &cpServiceData);
+			DBusError dbus_error;
+			dbus_error_init(&dbus_error); // https://dbus.freedesktop.org/doc/api/html/group__DBusErrors.html#ga8937f0b7cdf8554fa6305158ce453fbe
+			DBusMessage* dbus_reply_getall_services = dbus_connection_send_with_reply_and_block(dbus_conn, dbus_msg_getall_services, DBUS_TIMEOUT_USE_DEFAULT, &dbus_error); // https://dbus.freedesktop.org/doc/api/html/group__DBusConnection.html#ga8d6431f17a9e53c9446d87c2ba8409f0
+			if (ConsoleVerbosity > 0)
+				ssOutput << "[-------------------] ";
+			ssOutput << dbus_message_get_path(dbus_msg_getall_services) << ": " << dbus_message_get_interface(dbus_msg_getall_services) << ": " << dbus_message_get_member(dbus_msg_getall_services);
+			ssOutput << " " << std::string(cpDevice) << " " << std::string(cpServiceData);
+			if (!dbus_reply_getall_services)
+			{
+				if (dbus_error_is_set(&dbus_error))
+				{
+					ssOutput << ": Error: " << dbus_error.message << " " << __FILE__ << "(" << __LINE__ << ")" << std::endl;
+					dbus_error_free(&dbus_error);
+				}
+			}
+			else
+			{
+				const std::string dbus_reply_Signature(dbus_message_get_signature(dbus_reply_getall_services));
+				ssOutput << ": Reply Signature (" << dbus_reply_Signature << ")" << std::endl;
+				/*
+					What is returned is a variant with an array of strings, each string being the UUID of a service.
+					[2025-02-04T20:51:28] [A4:C1:38:DC:CC:3D] (Temp) 17.9°C (Humidity)  47.8% (Battery) 100% (GVH5174)
+					[                   ] bluez_device_connect /org/bluez/hci0 A4:C1:38:DC:CC:3D
+					[-------------------] /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D: org.bluez.Device1: Connect
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_PropertiesChanged org.bluez.Device1
+					[                   ] [A4:C1:38:DC:CC:3D] Connected: true
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service0008 org.freedesktop.DBus.Introspectable
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service0008 org.bluez.GattService1
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service0008 org.freedesktop.DBus.Properties
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service0008/char0009 org.freedesktop.DBus.Introspectable
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service0008/char0009 org.bluez.GattCharacteristic1
+					[                   ] [A4:C1:38:DC:CC:3D] UUID: 00002a05-0000-1000-8000-00805f9b34fb
+					[                   ] [A4:C1:38:DC:CC:3D] Service
+					[                   ] [A4:C1:38:DC:CC:3D] Value
+					[                   ] [A4:C1:38:DC:CC:3D] Notifying
+					[                   ] [A4:C1:38:DC:CC:3D] Flags
+					[                   ] [A4:C1:38:DC:CC:3D] MTU
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service0008/char0009 org.freedesktop.DBus.Properties
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service0008/char0009/desc000b org.freedesktop.DBus.Introspectable
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service0008/char0009/desc000b org.bluez.GattDescriptor1
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service0008/char0009/desc000b org.freedesktop.DBus.Properties
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000c org.freedesktop.DBus.Introspectable
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000c org.bluez.GattService1
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000c org.freedesktop.DBus.Properties
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000c/char000d org.freedesktop.DBus.Introspectable
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000c/char000d org.bluez.GattCharacteristic1
+					[                   ] [A4:C1:38:DC:CC:3D] UUID: 00002a50-0000-1000-8000-00805f9b34fb
+					[                   ] [A4:C1:38:DC:CC:3D] Service
+					[                   ] [A4:C1:38:DC:CC:3D] Value
+					[                   ] [A4:C1:38:DC:CC:3D] Flags
+					[                   ] [A4:C1:38:DC:CC:3D] MTU
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000c/char000d org.freedesktop.DBus.Properties
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f org.freedesktop.DBus.Introspectable
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f org.bluez.GattService1
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f org.freedesktop.DBus.Properties
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0010 org.freedesktop.DBus.Introspectable
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0010 org.bluez.GattCharacteristic1
+					[                   ] [A4:C1:38:DC:CC:3D] UUID: 494e5445-4c4c-495f-524f-434b535f2011
+					[                   ] [A4:C1:38:DC:CC:3D] Service
+					[                   ] [A4:C1:38:DC:CC:3D] Value
+					[                   ] [A4:C1:38:DC:CC:3D] Notifying
+					[                   ] [A4:C1:38:DC:CC:3D] Flags
+					[                   ] [A4:C1:38:DC:CC:3D] NotifyAcquired
+					[                   ] [A4:C1:38:DC:CC:3D] MTU
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0010 org.freedesktop.DBus.Properties
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0010/desc0012 org.freedesktop.DBus.Introspectable
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0010/desc0012 org.bluez.GattDescriptor1
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0010/desc0012 org.freedesktop.DBus.Properties
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0010/desc0013 org.freedesktop.DBus.Introspectable
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0010/desc0013 org.bluez.GattDescriptor1
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0010/desc0013 org.freedesktop.DBus.Properties
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0014 org.freedesktop.DBus.Introspectable
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0014 org.bluez.GattCharacteristic1
+					[                   ] [A4:C1:38:DC:CC:3D] UUID: 494e5445-4c4c-495f-524f-434b535f2012
+					[                   ] [A4:C1:38:DC:CC:3D] Service
+					[                   ] [A4:C1:38:DC:CC:3D] Value
+					[                   ] [A4:C1:38:DC:CC:3D] Notifying
+					[                   ] [A4:C1:38:DC:CC:3D] Flags
+					[                   ] [A4:C1:38:DC:CC:3D] NotifyAcquired
+					[                   ] [A4:C1:38:DC:CC:3D] MTU
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0014 org.freedesktop.DBus.Properties
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0014/desc0016 org.freedesktop.DBus.Introspectable
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0014/desc0016 org.bluez.GattDescriptor1
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0014/desc0016 org.freedesktop.DBus.Properties
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0014/desc0017 org.freedesktop.DBus.Introspectable
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0014/desc0017 org.bluez.GattDescriptor1
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0014/desc0017 org.freedesktop.DBus.Properties
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0018 org.freedesktop.DBus.Introspectable
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0018 org.bluez.GattCharacteristic1
+					[                   ] [A4:C1:38:DC:CC:3D] UUID: 494e5445-4c4c-495f-524f-434b535f2013
+					[                   ] [A4:C1:38:DC:CC:3D] Service
+					[                   ] [A4:C1:38:DC:CC:3D] Value
+					[                   ] [A4:C1:38:DC:CC:3D] Notifying
+					[                   ] [A4:C1:38:DC:CC:3D] Flags
+					[                   ] [A4:C1:38:DC:CC:3D] NotifyAcquired
+					[                   ] [A4:C1:38:DC:CC:3D] MTU
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0018 org.freedesktop.DBus.Properties
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0018/desc001a org.freedesktop.DBus.Introspectable
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0018/desc001a org.bluez.GattDescriptor1
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0018/desc001a org.freedesktop.DBus.Properties
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0018/desc001b org.freedesktop.DBus.Introspectable
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0018/desc001b org.bluez.GattDescriptor1
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service000f/char0018/desc001b org.freedesktop.DBus.Properties
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service001c org.freedesktop.DBus.Introspectable
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service001c org.bluez.GattService1
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service001c org.freedesktop.DBus.Properties
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service001c/char001d org.freedesktop.DBus.Introspectable
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service001c/char001d org.bluez.GattCharacteristic1
+					[                   ] [A4:C1:38:DC:CC:3D] UUID: 00010203-0405-0607-0809-0a0b0c0d2b12
+					[                   ] [A4:C1:38:DC:CC:3D] Service
+					[                   ] [A4:C1:38:DC:CC:3D] Value
+					[                   ] [A4:C1:38:DC:CC:3D] Flags
+					[                   ] [A4:C1:38:DC:CC:3D] WriteAcquired
+					[                   ] [A4:C1:38:DC:CC:3D] MTU
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service001c/char001d org.freedesktop.DBus.Properties
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service001c/char001d/desc001f org.freedesktop.DBus.Introspectable
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service001c/char001d/desc001f org.bluez.GattDescriptor1
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_InterfacesAdded /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D/service001c/char001d/desc001f org.freedesktop.DBus.Properties
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_PropertiesChanged org.bluez.Device1
+					[                   ] [A4:C1:38:DC:CC:3D] UUIDs: 00001800-0000-1000-8000-00805f9b34fb
+					[                   ] [A4:C1:38:DC:CC:3D] UUIDs: 00001801-0000-1000-8000-00805f9b34fb
+					[                   ] [A4:C1:38:DC:CC:3D] UUIDs: 0000180a-0000-1000-8000-00805f9b34fb
+					[                   ] [A4:C1:38:DC:CC:3D] UUIDs: 00010203-0405-0607-0809-0a0b0c0d1912
+					[                   ] [A4:C1:38:DC:CC:3D] UUIDs: 494e5445-4c4c-495f-524f-434b535f4857
+					[                   ] [A4:C1:38:DC:CC:3D] ServicesResolved: true
+					[                   ] bluez_device_download /org/bluez/hci0 A4:C1:38:DC:CC:3D
+					[-------------------] /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D: org.freedesktop.DBus.Properties: Get org.bluez.Device1 UUIDs: Reply Signature (v)
+					[                   ] [A4:C1:38:DC:CC:3D] UUID: 00001800-0000-1000-8000-00805f9b34fb
+					[                   ] [A4:C1:38:DC:CC:3D] UUID: 00001801-0000-1000-8000-00805f9b34fb
+					[                   ] [A4:C1:38:DC:CC:3D] UUID: 0000180a-0000-1000-8000-00805f9b34fb
+					[                   ] [A4:C1:38:DC:CC:3D] UUID: 00010203-0405-0607-0809-0a0b0c0d1912
+					[                   ] [A4:C1:38:DC:CC:3D] UUID: 494e5445-4c4c-495f-524f-434b535f4857
+					[                   ] bluez_device_disconnect /org/bluez/hci0 A4:C1:38:DC:CC:3D
+					[-------------------] /org/bluez/hci0/dev_A4_C1_38_DC_CC_3D: org.bluez.Device1: Disconnect
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_PropertiesChanged org.bluez.Device1
+					[                   ] [A4:C1:38:DC:CC:3D] Modalias
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_PropertiesChanged org.bluez.Device1
+					[                   ] [A4:C1:38:DC:CC:3D] ServicesResolved: false
+					[                   ] [A4:C1:38:DC:CC:3D] bluez_dbus_msg_PropertiesChanged org.bluez.Device1
+					[                   ] [A4:C1:38:DC:CC:3D] Connected: false
+				*/
+				DBusMessageIter reply_iter;
+				dbus_message_iter_init(dbus_reply_getall_services, &reply_iter);
+				if (DBUS_TYPE_VARIANT == dbus_message_iter_get_arg_type(&reply_iter))
+				{
+					DBusMessageIter variant_iter;
+					dbus_message_iter_recurse(&reply_iter, &variant_iter);
+					auto type = dbus_message_iter_get_arg_type(&variant_iter);
+					switch (type)
+					{
+					case DBUS_TYPE_STRING:
+					{
+						const char* str;
+						dbus_message_iter_get_basic(&variant_iter, &str);
+						ssOutput << " Decoded string: " << str << std::endl;
+						break;
+					}
+					case DBUS_TYPE_INT32:
+					{
+						int32_t value;
+						dbus_message_iter_get_basic(&variant_iter, &value);
+						ssOutput << " Decoded int32: " << value << std::endl;
+						break;
+					}
+					case DBUS_TYPE_ARRAY:
+					{
+						DBusMessageIter array_iter;
+						dbus_message_iter_recurse(&variant_iter, &array_iter);
+						do
+						{
+							if (DBUS_TYPE_STRING == dbus_message_iter_get_arg_type(&array_iter))
+							{
+								const char* str;
+								dbus_message_iter_get_basic(&array_iter, &str);
+								ssOutput << "[                   ] [" << ba2string(dbusBTAddress) << "] UUID: " << str << std::endl;
+							}
+							else
+								ssOutput << " " << dbus_message_iter_type_to_string(dbus_message_iter_get_arg_type(&array_iter));
+						} while (dbus_message_iter_next(&array_iter));
+						break;
+					}
+					// Add more cases as needed for other types
+					default:
+						ssOutput << " Unsupported variant type: " << dbus_message_iter_type_to_string(type);
+						break;
+					}
+				}
+				dbus_message_unref(dbus_reply_getall_services);
+			}
+			dbus_message_unref(dbus_msg_getall_services);
+#endif // OLD_GET_UUIDS
+		}
+		else if (DeviceTypeMap->second == ThermometerType::RUUVI)
+		{
+			auto RuuviDevice = RuuviDevices.find(dbusBTAddress);
+			if (RuuviDevice != RuuviDevices.end())
+			{
+				auto NordicUartRX = RuuviDevice->second.bluez_Characteristics.find("6e400002-b5a3-f393-e0a9-e50e24dcca9e");
+				if (NordicUartRX != RuuviDevice->second.bluez_Characteristics.end())
+				{
+					// https://stackoverflow.com/questions/44135462/org-bluez-gattcharacteristic1-writevalue-method
+					// https://git.kernel.org/pub/scm/bluetooth/bluez.git/tree/doc/org.bluez.GattCharacteristic.rst
+					// parameter should have a signature of aya{sv}
+					DBusMessage* dbus_msg_write = dbus_message_new_method_call("org.bluez", NordicUartRX->second.c_str(), "org.bluez.GattCharacteristic1", "WriteValue");
+					DBusMessageIter iterParameter;
+					dbus_message_iter_init_append(dbus_msg_write, &iterParameter);
+					DBusMessageIter iterArray;
+					// build parameter that matches the signature "ay"
+					dbus_message_iter_open_container(&iterParameter, DBUS_TYPE_ARRAY, DBUS_TYPE_BYTE_AS_STRING, &iterArray);
+					std::array<uint8_t, 11> buf{ 0x3A, 0x3A, 0x11 };
+					time_t TimeDownloadStart(0);
+					time(&TimeDownloadStart);
+					time_t TimeDownloadOld(TimeDownloadStart - (3600 * 24 * 10)); // 10 days ago
+					uint16_t DataPointsToRequest = 0xffff;
+					time_t LastDownloadTime = 0;
+					auto CurrentDeviceMap = RuuviDevices.find(dbusBTAddress);
+					if (CurrentDeviceMap != RuuviDevices.end())
+						if (CurrentDeviceMap->second.GetLastDownload() > TimeDownloadOld)
+							TimeDownloadOld = CurrentDeviceMap->second.GetLastDownload();
+					buf[3] = (uint8_t)((TimeDownloadStart >> 24U) & 0xFFU); // from re_log_write_timestamp https://github.com/ruuvi/ruuvi.endpoints.c/blob/5a0cf2428d816740b01cb4403b75575eff78b9a3/src/ruuvi_endpoints.c#L126
+					buf[4] = (uint8_t)((TimeDownloadStart >> 16U) & 0xFFU);
+					buf[5] = (uint8_t)((TimeDownloadStart >> 8U) & 0xFFU);
+					buf[6] = (uint8_t)(TimeDownloadStart & 0xFFU);
+					buf[7] = (uint8_t)((TimeDownloadOld >> 24U) & 0xFFU);
+					buf[8] = (uint8_t)((TimeDownloadOld >> 16U) & 0xFFU);
+					buf[9] = (uint8_t)((TimeDownloadOld >> 8U) & 0xFFU);
+					buf[10] = (uint8_t)(TimeDownloadOld & 0xFFU);
+					for (auto& a : buf)
+						dbus_message_iter_append_basic(&iterArray, DBUS_TYPE_BYTE, &a);
+					dbus_message_iter_close_container(&iterParameter, &iterArray);
+					// https://github.com/szeged/blurz/issues/7
+					// https://www.bluez.org/bluez-5-api-introduction-and-porting-guide/
+					// https://stackoverflow.com/questions/44135462/org-bluez-gattcharacteristic1-writevalue-method
+					// https://stackoverflow.com/questions/70934170/bluez-5-migration-discoverservices-does-not-exist
+
+					// build parameter that matches the signature "a{sv}"
+					// https://stackoverflow.com/questions/29973486/d-bus-how-to-create-and-send-a-dict
+					DBusMessageIter iterArray2;
+					dbus_message_iter_open_container(&iterParameter, DBUS_TYPE_ARRAY, "{sv}", &iterArray2);
+					DBusMessageIter iterDict;
+					dbus_message_iter_open_container(&iterArray2, DBUS_TYPE_DICT_ENTRY, NULL, &iterDict);
+					const char* Key = "type";
+					dbus_message_iter_append_basic(&iterDict, DBUS_TYPE_STRING, static_cast<void*>(&Key));
+					DBusMessageIter iterVariant;
+					dbus_message_iter_open_container(&iterDict, DBUS_TYPE_VARIANT, DBUS_TYPE_STRING_AS_STRING, &iterVariant);
+					const char* Value = "request";
+					dbus_message_iter_append_basic(&iterVariant, DBUS_TYPE_STRING, static_cast<void*>(&Value));
+					dbus_message_iter_close_container(&iterDict, &iterVariant);
+					dbus_message_iter_close_container(&iterArray2, &iterDict);
+
+					dbus_message_iter_close_container(&iterParameter, &iterArray2);
+
+					DBusError dbus_error;
+					dbus_error_init(&dbus_error);
+					dbus_connection_send(dbus_conn, dbus_msg_write, nullptr);
+					if (dbus_error_is_set(&dbus_error))
+					{
+						ssOutput << ": Error: " << dbus_error.message << " " << __FILE__ << "(" << __LINE__ << ")" << std::endl;
+						dbus_error_free(&dbus_error);
+					}
+					if (ConsoleVerbosity > 3)
+					{
+						ssOutput << "[                   ] " << dbus_message_get_path(dbus_msg_write) << ": " << dbus_message_get_interface(dbus_msg_write) << ": " << dbus_message_get_member(dbus_msg_write);
+						ssOutput << ": " << std::hex;
+						for (auto& iterator : buf)
+							ssOutput << std::setfill('0') << std::setw(2) << unsigned(iterator);
+						ssOutput << std::dec << std::endl;
+					}
+					dbus_message_unref(dbus_msg_write);
+
+					if (ConsoleVerbosity > 0)
+						ssOutput << "[" << getTimeISO8601(true) << "] ";
+					ssOutput << "Request Download from device: [" << ba2string(dbusBTAddress) << "]";
+					ssOutput << " " << timeToExcelLocal(TimeDownloadOld) << " " << timeToExcelLocal(TimeDownloadStart);
+					auto downloadtype = AllThermometers.find(dbusBTAddress);
+					if (downloadtype != AllThermometers.end())
+						ssOutput << " " << ThermometerType2String(downloadtype->second);
+					ssOutput << std::endl;
+				}
 			}
 		}
-		dbus_message_unref(dbus_reply_getall_services);
 	}
-	dbus_message_unref(dbus_msg_getall_services);
-#endif // OLD_GET_UUIDS
-
 	if (ConsoleVerbosity > 0)
 		std::cout << ssOutput.str();
 	else
@@ -5948,7 +6601,7 @@ std::string bluez_dbus_msg_iter(DBusMessageIter& array_iter, const bdaddr_t& dbu
 	// this should be handling the "a{sv}" portion of the message
 	std::ostringstream ssCompleteLine;
 	Govee_Temp localTemp;
-	Ruuvi_Tag localRuuvi;
+	Ruuvi_Temp localRuuvi;
 	do
 	{
 		std::ostringstream ssStartLine;
@@ -6049,21 +6702,29 @@ std::string bluez_dbus_msg_iter(DBusMessageIter& array_iter, const bdaddr_t& dbu
 									}
 									if (localTemp.GetModel() == ThermometerType::Unknown)
 									{
-										auto foo = GoveeThermometers.find(dbusBTAddress);
-										if (foo != GoveeThermometers.end())
+										auto foo = AllThermometers.find(dbusBTAddress);
+										if (foo != AllThermometers.end())
 											localTemp.SetModel(foo->second);
 									}
 									else
-										GoveeThermometers.insert_or_assign(dbusBTAddress, localTemp.GetModel());
+										AllThermometers.insert_or_assign(dbusBTAddress, localTemp.GetModel());
 									if (localTemp.ReadMSG(ManufacturerID, ManufacturerData))
 									{
 										std::queue<Govee_Temp> foo;
 										auto ret = GoveeTemperatures.insert(std::pair<bdaddr_t, std::queue<Govee_Temp>>(dbusBTAddress, foo));
 										ret.first->second.push(localTemp);	// puts the measurement in the queue to be written to the log file
 										UpdateMRTGData(dbusBTAddress, localTemp, GoveeMRTGLogs);	// puts the measurement in the fake MRTG data structure
-										GoveeLastReading.insert_or_assign(dbusBTAddress, localTemp);
 										if (ConsoleVerbosity > 1)
 											ssOutput << " " << localTemp.WriteConsole();
+										auto CurrentDeviceMap = GoveeDevices.find(dbusBTAddress);
+										if (CurrentDeviceMap == GoveeDevices.end())
+										{
+											Govee_Device newdevice;
+											newdevice.SetMACAddress(dbusBTAddress);
+											GoveeDevices.insert(std::make_pair(dbusBTAddress, newdevice));
+											CurrentDeviceMap = GoveeDevices.find(dbusBTAddress);
+										}
+										CurrentDeviceMap->second.SetLastReading(localTemp);
 										// initiate connection here if we are set to download data
 										if ((DaysBetweenDataDownload > 0) && !LogDirectory.empty())
 										{
@@ -6093,12 +6754,47 @@ std::string bluez_dbus_msg_iter(DBusMessageIter& array_iter, const bdaddr_t& dbu
 									}
 									else if (localRuuvi.ReadMSG(ManufacturerID, ManufacturerData))
 									{
-										std::queue<Ruuvi_Tag> foo;
-										auto ret = RuuviTags.insert(std::pair<bdaddr_t, std::queue<Ruuvi_Tag>>(dbusBTAddress, foo));
+										std::queue<Ruuvi_Temp> foo;
+										auto ret = RuuviTemperatures.insert(std::pair<bdaddr_t, std::queue<Ruuvi_Temp>>(dbusBTAddress, foo));
 										ret.first->second.push(localRuuvi);	// puts the measurement in the queue to be written to the log file
 										UpdateMRTGData(dbusBTAddress, localRuuvi, RuuviMRTGLogs);	// puts the measurement in the fake MRTG data structure
 										if (ConsoleVerbosity > 1)
 											ssOutput << " " << localRuuvi.WriteConsole();
+										auto CurrentDeviceMap = RuuviDevices.find(dbusBTAddress);
+										if (CurrentDeviceMap == RuuviDevices.end())
+										{
+											Ruuvi_Device newdevice;
+											newdevice.SetMACAddress(dbusBTAddress);
+											RuuviDevices.insert(std::make_pair(dbusBTAddress, newdevice));
+											CurrentDeviceMap = RuuviDevices.find(dbusBTAddress);
+										}
+										CurrentDeviceMap->second.SetLastReading(localRuuvi);
+										// initiate connection here if we are set to download data
+										if ((DaysBetweenDataDownload > 0) && !LogDirectory.empty())
+										{
+											time_t LastDownloadTime = 0;
+											auto RuuviDevice = RuuviDevices.find(dbusBTAddress);
+											if (RuuviDevice != RuuviDevices.end())
+												LastDownloadTime = RuuviDevice->second.GetLastDownload();
+											// Don't try to download more often than once a week, because it uses more battery than just the advertisments
+											if (difftime(TimeNow, LastDownloadTime) > (60 * 60 * 24 * DaysBetweenDataDownload))
+											{
+												if (RuuviDevice != RuuviDevices.end())
+												{
+													if (RuuviDevice->second.GetState() == Ruuvi_Device::ConnectionState::Disconnected)
+														RuuviDevice->second.NextState();
+												}
+												else
+												{
+													Ruuvi_Device newdevice;
+													newdevice.SetMACAddress(dbusBTAddress);
+													newdevice.NextState();
+													RuuviDevices.insert(std::make_pair(dbusBTAddress, newdevice));
+												}
+												if (ConsoleVerbosity > 3)
+													ssOutput << " " << RuuviDevice->second.WriteConsole();
+											}
+										}
 									}
 								}
 							}
@@ -6135,7 +6831,7 @@ std::string bluez_dbus_msg_iter(DBusMessageIter& array_iter, const bdaddr_t& dbu
 					ssOutput << " " << Key << ": " << value.str;
 				localTemp.SetModel(std::string(value.str));
 				if (localTemp.GetModel() != ThermometerType::Unknown)
-					GoveeThermometers.insert_or_assign(dbusBTAddress, localTemp.GetModel());
+					AllThermometers.insert_or_assign(dbusBTAddress, localTemp.GetModel());
 				auto existingdevice = GoveeDevices.find(dbusBTAddress);
 				if (existingdevice != GoveeDevices.end())
 					existingdevice->second.SetName(std::string(value.str));
@@ -6172,6 +6868,17 @@ std::string bluez_dbus_msg_iter(DBusMessageIter& array_iter, const bdaddr_t& dbu
 							ssOutput << " (Inserted)";
 					}
 				}
+				else if (!UUID.compare("6e400002-b5a3-f393-e0a9-e50e24dcca9e") ||
+					!UUID.compare("6e400003-b5a3-f393-e0a9-e50e24dcca9e"))
+				{
+					auto bzRuuviDevice = RuuviDevices.find(dbusBTAddress);
+					if (bzRuuviDevice != RuuviDevices.end())
+					{
+						bzRuuviDevice->second.bluez_Characteristics.insert_or_assign(UUID, root_object_path);
+						if (ConsoleVerbosity > 3)
+							ssOutput << " (Inserted)";
+					}
+				}
 			}
 		}
 		else if (!Key.compare("UUIDs"))
@@ -6195,7 +6902,7 @@ std::string bluez_dbus_msg_iter(DBusMessageIter& array_iter, const bdaddr_t& dbu
 						ssOutput << " " << Key << ": " << value.str;
 					localTemp.SetModel(std::string(value.str));
 					if (localTemp.GetModel() != ThermometerType::Unknown)
-						GoveeThermometers.insert_or_assign(dbusBTAddress, localTemp.GetModel());
+						AllThermometers.insert_or_assign(dbusBTAddress, localTemp.GetModel());
 					bFirstUUID = false;
 				}
 			} while (dbus_message_iter_next(&array3_iter));
@@ -6218,8 +6925,8 @@ std::string bluez_dbus_msg_iter(DBusMessageIter& array_iter, const bdaddr_t& dbu
 							if (!ssOutput.str().empty())
 								ssOutput << std::endl << ssStartLine.str();
 							ssOutput << "   Last Download from device: [" << ba2string(dbusBTAddress) << "] " << timeToExcelLocal(LastDownloadTime);;
-							auto downloadtype = GoveeThermometers.find(dbusBTAddress);
-							if (downloadtype != GoveeThermometers.end())
+							auto downloadtype = AllThermometers.find(dbusBTAddress);
+							if (downloadtype != AllThermometers.end())
 								ssOutput << " " << ThermometerType2String(downloadtype->second);
 							if (!GoveeDevice->second.GetHardwareVersion().empty())
 								ssOutput << " (HW: " << GoveeDevice->second.GetHardwareVersion() << ")";
@@ -6231,6 +6938,34 @@ std::string bluez_dbus_msg_iter(DBusMessageIter& array_iter, const bdaddr_t& dbu
 								ssOutput << " " << GoveeDevice->second.WriteConsole();
 							if (ConsoleVerbosity < 1)
 								ssOutput << std::endl;
+						}
+					}
+					else
+					{
+						auto RuuviDevice = RuuviDevices.find(dbusBTAddress);
+						if (RuuviDevice != RuuviDevices.end())
+						{
+							RuuviDevice->second.ResetState();
+							auto LastDownloadTime = RuuviDevice->second.GetLastDownload();
+							if (LastDownloadTime != 0)
+							{
+								if (!ssOutput.str().empty())
+									ssOutput << std::endl << ssStartLine.str();
+								ssOutput << "   Last Download from device: [" << ba2string(dbusBTAddress) << "] " << timeToExcelLocal(LastDownloadTime);;
+								auto downloadtype = AllThermometers.find(dbusBTAddress);
+								if (downloadtype != AllThermometers.end())
+									ssOutput << " " << ThermometerType2String(downloadtype->second);
+								if (!RuuviDevice->second.GetHardwareVersion().empty())
+									ssOutput << " (HW: " << RuuviDevice->second.GetHardwareVersion() << ")";
+								if (!RuuviDevice->second.GetFirmwareVersion().empty())
+									ssOutput << " (FW: " << RuuviDevice->second.GetFirmwareVersion() << ")";
+								if (RuuviDevice->second.GetSerialNumber() != 0)
+									ssOutput << " (SN: " << RuuviDevice->second.GetSerialNumber() << ")";
+								if (ConsoleVerbosity > 3)
+									ssOutput << " " << RuuviDevice->second.WriteConsole();
+								if (ConsoleVerbosity < 1)
+									ssOutput << std::endl;
+							}
 						}
 					}
 				}
@@ -6246,9 +6981,10 @@ std::string bluez_dbus_msg_iter(DBusMessageIter& array_iter, const bdaddr_t& dbu
 				{
 					auto GoveeDevice = GoveeDevices.find(dbusBTAddress);
 					if (GoveeDevice != GoveeDevices.end())
+					{
 						if (GoveeDevice->second.bluez_Characteristics.size() >= 3)
 							if ((DaysBetweenDataDownload > 0) && !LogDirectory.empty())
-								if (GoveeThermometers.find(dbusBTAddress) != GoveeThermometers.end())
+								if (AllThermometers.find(dbusBTAddress) != AllThermometers.end())
 								{
 									auto LastDownloadTime = GoveeDevice->second.GetLastDownload();
 									// Don't try to download more often than once a week, because it uses more battery than just the advertisments
@@ -6257,8 +6993,29 @@ std::string bluez_dbus_msg_iter(DBusMessageIter& array_iter, const bdaddr_t& dbu
 									else
 										GoveeDevice->second.SetState(Govee_Device::ConnectionState::Disconnect);
 								}
-					if (ConsoleVerbosity > 3)
-						ssOutput << " " << GoveeDevice->second.WriteConsole();
+						if (ConsoleVerbosity > 3)
+							ssOutput << " " << GoveeDevice->second.WriteConsole();
+					}
+					else
+					{
+						auto RuuviDevice = RuuviDevices.find(dbusBTAddress);
+						if (RuuviDevice != RuuviDevices.end())
+						{
+							if (RuuviDevice->second.bluez_Characteristics.size() >= 2)
+								if ((DaysBetweenDataDownload > 0) && !LogDirectory.empty())
+									if (AllThermometers.find(dbusBTAddress) != AllThermometers.end())
+									{
+										auto LastDownloadTime = RuuviDevice->second.GetLastDownload();
+										// Don't try to download more often than once a week, because it uses more battery than just the advertisments
+										if (difftime(TimeNow, LastDownloadTime) > (60 * 60 * 24 * DaysBetweenDataDownload))
+											RuuviDevice->second.NextState();
+										else
+											RuuviDevice->second.SetState(Ruuvi_Device::ConnectionState::Disconnect);
+									}
+							if (ConsoleVerbosity > 3)
+								ssOutput << " " << RuuviDevice->second.WriteConsole();
+						}
+					}
 				}
 			}
 		}
@@ -6291,9 +7048,9 @@ std::string bluez_dbus_msg_iter(DBusMessageIter& array_iter, const bdaddr_t& dbu
 						packet[index] = ValueData[index];
 
 					int BatteryToRecord = 0;
-					auto RecentTemperature = GoveeLastReading.find(dbusBTAddress);
-					if (RecentTemperature != GoveeLastReading.end())
-						BatteryToRecord = RecentTemperature->second.GetBattery();
+					auto RecentTemperature = GoveeDevices.find(dbusBTAddress);
+					if (RecentTemperature != GoveeDevices.end())
+						BatteryToRecord = RecentTemperature->second.GetLastReading().GetBattery();
 
 					auto GoveeDevice = GoveeDevices.find(dbusBTAddress);
 					if (GoveeDevice != GoveeDevices.end())
@@ -6438,7 +7195,7 @@ std::string bluez_dbus_msg_iter(DBusMessageIter& array_iter, const bdaddr_t& dbu
 								// 00 45 02 82 fd 02 86 e6 02 86 e6 02 86 e7 02 86 e7 02 86 e7
 								auto offset = uint16_t(packet[0]) << 8 | uint16_t(packet[1]);
 								if (ConsoleVerbosity > 1)
-									ssOutput << " " << ThermometerType2String(GoveeThermometers.find(dbusBTAddress)->second) << " offset: " << std::hex << std::setfill('0') << std::setw(4) << offset;
+									ssOutput << " " << ThermometerType2String(AllThermometers.find(dbusBTAddress)->second) << " offset: " << std::hex << std::setfill('0') << std::setw(4) << offset;
 								time_t LastReportedTime(0);
 								for (auto index = std::size_t(2); ((index < (packet.size() - 3) && (offset > 0))); index += 3)
 								{
@@ -6455,7 +7212,7 @@ std::string bluez_dbus_msg_iter(DBusMessageIter& array_iter, const bdaddr_t& dbu
 										ssOutput << " " << std::dec << Humidity;
 									}
 									Govee_Temp localTemp(TimeNow - (60 * offset--), Temperature, Humidity, BatteryToRecord);
-									localTemp.SetModel(GoveeThermometers.find(dbusBTAddress)->second);
+									localTemp.SetModel(AllThermometers.find(dbusBTAddress)->second);
 									localTemp.NormalizeTime(Govee_Temp::granularity::minute);
 									std::queue<Govee_Temp> foo;
 									auto ret = GoveeTemperatures.insert(std::pair<bdaddr_t, std::queue<Govee_Temp>>(dbusBTAddress, foo));
@@ -6703,7 +7460,6 @@ void bluez_dbus_RemoveKnownDevices(DBusConnection* dbus_conn, const char* adapte
 		}
 		ObjectsToDelete.pop();
 	}
-	GoveeDevices.clear();
 	if (ConsoleVerbosity > 0)
 		std::cout << ssOutput.str();
 	else
@@ -6924,47 +7680,90 @@ int BlueZ_DBus_Mainloop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 											bluez_dbus_msg_InterfacesAdded(dbus_msg, localBTAddress, BT_WhiteList, TimeNow);
 										else if (!dbus_msg_Member.compare("PropertiesChanged"))
 											bluez_dbus_msg_PropertiesChanged(dbus_msg, localBTAddress, BT_WhiteList, TimeNow);
-										auto GoveeDevice = GoveeDevices.find(localBTAddress);
-										if (GoveeDevice != GoveeDevices.end())
+										auto DeviceTypeMap = AllThermometers.find(localBTAddress);
+										if (DeviceTypeMap != AllThermometers.end())
 										{
-											switch (GoveeDevice->second.GetState())
+											if ((DeviceTypeMap->second != ThermometerType::Unknown) && (DeviceTypeMap->second != ThermometerType::RUUVI))
 											{
-											case Govee_Device::ConnectionState::StartConnect:
-												GoveeDevice->second.NextState();
-												bluez_device_connect(dbus_conn, BlueZAdapter.c_str(), localBTAddress);
-												break;
-											case Govee_Device::ConnectionState::StartNotify:
-												GoveeDevice->second.NextState();
-												bluez_enable_notifications(dbus_conn, BlueZAdapter.c_str(), localBTAddress);
-												break;
-											case Govee_Device::ConnectionState::SendTX1:
-												GoveeDevice->second.NextState();
-												bluez_Write_TX(dbus_conn, BlueZAdapter.c_str(), localBTAddress); // this is needed to trigger the authentication process on the Govee device
-												break;
-											case Govee_Device::ConnectionState::SendTX2:
-												GoveeDevice->second.NextState();
-												bluez_Write_TX(dbus_conn, BlueZAdapter.c_str(), localBTAddress, false);
-												//if (ConsoleVerbosity > 0)
-												//	ssOutput << "[" << getTimeISO8601(true) << "] ";
-												//if (ConsoleVerbosity > 3)
-												//	ssOutput << std::boolalpha << "bluez_send_TX1 = " << (GoveeDevice->second.GetState() == Govee_Device::ConnectionState::SendTX1) << " bluez_download: " << (GoveeDevice->second.GetState() == Govee_Device::ConnectionState::StartDownloading);
-												//if (ConsoleVerbosity > 0)
-												//	ssOutput << std::endl;
-												break;
-											case Govee_Device::ConnectionState::StartDownloading:
-												GoveeDevice->second.NextState();
-												bluez_device_download(dbus_conn, BlueZAdapter.c_str(), localBTAddress);
-												break;
-											case Govee_Device::ConnectionState::Disconnect:
-												GoveeDevice->second.NextState();
-												bluez_device_disconnect(dbus_conn, BlueZAdapter.c_str(), localBTAddress);
-												break;
+												// If we have a Govee thermometer, we need to check if we are in the middle of a connection process and if so, continue it.
+												// This is needed because the connection process is asynchronous and can take several seconds to complete.
+												// The connection process is as follows:
+												// 1. Connect to the device
+												// 2. Enable notifications
+												// 3. Send TX1
+												// 4. Send TX2
+												// 5. Start downloading data
+												// 6. Disconnect from the device
+												auto GoveeDevice = GoveeDevices.find(localBTAddress);
+												if (GoveeDevice != GoveeDevices.end())
+												{
+													switch (GoveeDevice->second.GetState())
+													{
+													case Govee_Device::ConnectionState::StartConnect:
+														GoveeDevice->second.NextState();
+														bluez_device_connect(dbus_conn, BlueZAdapter.c_str(), localBTAddress);
+														break;
+													case Govee_Device::ConnectionState::StartNotify:
+														GoveeDevice->second.NextState();
+														bluez_enable_notifications(dbus_conn, BlueZAdapter.c_str(), localBTAddress);
+														break;
+													case Govee_Device::ConnectionState::SendTX1:
+														GoveeDevice->second.NextState();
+														bluez_Write_TX(dbus_conn, BlueZAdapter.c_str(), localBTAddress); // this is needed to trigger the authentication process on the Govee device
+														break;
+													case Govee_Device::ConnectionState::SendTX2:
+														GoveeDevice->second.NextState();
+														bluez_Write_TX(dbus_conn, BlueZAdapter.c_str(), localBTAddress, false);
+														//if (ConsoleVerbosity > 0)
+														//	ssOutput << "[" << getTimeISO8601(true) << "] ";
+														//if (ConsoleVerbosity > 3)
+														//	ssOutput << std::boolalpha << "bluez_send_TX1 = " << (GoveeDevice->second.GetState() == Govee_Device::ConnectionState::SendTX1) << " bluez_download: " << (GoveeDevice->second.GetState() == Govee_Device::ConnectionState::StartDownloading);
+														//if (ConsoleVerbosity > 0)
+														//	ssOutput << std::endl;
+														break;
+													case Govee_Device::ConnectionState::StartDownloading:
+														GoveeDevice->second.NextState();
+														bluez_device_download(dbus_conn, BlueZAdapter.c_str(), localBTAddress);
+														break;
+													case Govee_Device::ConnectionState::Disconnect:
+														GoveeDevice->second.NextState();
+														bluez_device_disconnect(dbus_conn, BlueZAdapter.c_str(), localBTAddress);
+														break;
+													}
+												}
 											}
-										}
-										for (const auto &a : GoveeLastReading)
-										{
-											if (a.second.Time > TimeAdvertisment)
-												TimeAdvertisment = a.second.Time;
+											else if (DeviceTypeMap->second == ThermometerType::RUUVI)
+											{
+												auto RuuviDevice = RuuviDevices.find(localBTAddress);
+												if (RuuviDevice != RuuviDevices.end())
+												{
+													switch (RuuviDevice->second.GetState())
+													{
+													case Ruuvi_Device::ConnectionState::StartConnect:
+														RuuviDevice->second.NextState();
+														bluez_device_connect(dbus_conn, BlueZAdapter.c_str(), localBTAddress);
+														break;
+													case Ruuvi_Device::ConnectionState::StartNotify:
+														RuuviDevice->second.NextState();
+														bluez_enable_notifications(dbus_conn, BlueZAdapter.c_str(), localBTAddress);
+														break;
+													case Ruuvi_Device::ConnectionState::StartDownloading:
+														RuuviDevice->second.NextState();
+														bluez_device_download(dbus_conn, BlueZAdapter.c_str(), localBTAddress);
+														break;
+													case Ruuvi_Device::ConnectionState::Disconnect:
+														RuuviDevice->second.NextState();
+														bluez_device_disconnect(dbus_conn, BlueZAdapter.c_str(), localBTAddress);
+														break;
+													}
+												}
+											}
+											for (const auto& a : GoveeDevices)
+												if (a.second.GetLastReading().IsValid() && a.second.GetLastReading().Time > TimeAdvertisment)
+													TimeAdvertisment = a.second.GetLastReading().Time;
+											for (const auto& a : RuuviDevices)
+												if (a.second.GetLastReading().IsValid() && a.second.GetLastReading().Time > TimeAdvertisment)
+													TimeAdvertisment = a.second.GetLastReading().Time;
 										}
 									}
 									dbus_message_unref(dbus_msg); // Free the message
@@ -7012,9 +7811,9 @@ int BlueZ_DBus_Mainloop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 									std::cout << "[" << getTimeISO8601(true) << "] " << std::dec << LogFileTime << " seconds or more have passed. Writing LOG Files" << std::endl;
 								TimeLog = TimeNow;
 								GenerateLogFile(GoveeTemperatures);
-								GeneratePersistenceFile(GoveeThermometers, GoveeDevices);
+								GeneratePersistenceFile(AllThermometers, GoveeDevices, RuuviDevices);
 								GenerateCacheFile(GoveeMRTGLogs); // flush FakeMRTG data to cache files
-								GenerateLogFile(RuuviTags);
+								GenerateLogFile(RuuviTemperatures);
 								GenerateCacheFile(RuuviMRTGLogs); // flush FakeMRTG data to cache files
 								if (bMonitorLoggingDirectory)
 									MonitorLoggedData();
@@ -7064,7 +7863,7 @@ int BlueZ_DBus_Mainloop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 							ssOutput = std::ostringstream(); // reinitialize my output stringstream
 						}
 						bluez_discovery(dbus_conn, BlueZAdapter.c_str(), false);
-						bluez_dbus_RemoveKnownDevices(dbus_conn, BlueZAdapter.c_str(), GoveeThermometers);
+						bluez_dbus_RemoveKnownDevices(dbus_conn, BlueZAdapter.c_str(), AllThermometers);
 						//bluez_filter_le(dbus_conn, BlueZAdapter.c_str(), false, false); // remove discovery filter
 					}
 					else
@@ -7084,8 +7883,8 @@ int BlueZ_DBus_Mainloop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 		}
 	}
 	GenerateLogFile(GoveeTemperatures); // flush contents of accumulated map to logfiles
-	GeneratePersistenceFile(GoveeThermometers, GoveeDevices);
-	GenerateLogFile(RuuviTags); // flush contents of accumulated map to logfiles
+	GeneratePersistenceFile(AllThermometers, GoveeDevices, RuuviDevices);
+	GenerateLogFile(RuuviTemperatures); // flush contents of accumulated map to logfiles
 	return(rVal);
 }
 /////////////////////////////////////////////////////////////////////////////
@@ -7315,6 +8114,17 @@ int main(int argc, char **argv)
 			try { ConsoleVerbosity = std::stoi(optarg); }
 			catch (const std::invalid_argument& ia) { std::cerr << "Invalid argument: " << ia.what() << std::endl; exit(EXIT_FAILURE); }
 			catch (const std::out_of_range& oor) { std::cerr << "Out of Range error: " << oor.what() << std::endl; exit(EXIT_FAILURE); }
+			if ((ConsoleVerbosity > 0) && isatty(STDERR_FILENO) && getenv("TERM") != NULL && getenv("TERM")[0] != 'd')
+			{
+				ConsoleRed = ("\033[31m");
+				ConsoleGreen = ("\033[32m");
+				ConsoleYellow = ("\033[33m");
+				ConsoleBlue = ("\033[34m");
+				ConsoleMagenta = ("\033[35m");
+				ConsoleCyan = ("\033[36m");
+				ConsoleWhite = ("\033[37m");
+				ConsoleReset = ("\033[0m");
+			}
 			break;
 		case 'm':	// --mrtg
 			MRTGAddress = std::string(optarg);
@@ -7455,7 +8265,7 @@ int main(int argc, char **argv)
 			SVGTitleMapFilename = std::filesystem::path(SVGDirectory / "gvh-titlemap.txt");
 		ReadTitleMap(SVGTitleMapFilename);
 	}
-	ReadPersistenceFile(GoveeThermometers, GoveeDevices);
+	ReadPersistenceFile(AllThermometers, GoveeDevices, RuuviDevices);
 	if (UseBluetooth)
 	{
 		if (!SVGDirectory.empty())
@@ -7488,7 +8298,7 @@ int main(int argc, char **argv)
 		if (bUse_HCI_Interface)	// The HCI interface for bluetooth is deprecated, with BlueZ over DBus being preferred
 			BlueZ_HCI_MainLoop(ControllerAddress, BT_WhiteList, ExitValue, bMonitorLoggingDirectory, bUse_HCI_Passive);
 		#endif // _BLUEZ_HCI_
-		GeneratePersistenceFile(GoveeThermometers, GoveeDevices);
+		GeneratePersistenceFile(AllThermometers, GoveeDevices, RuuviDevices);
 		///////////////////////////////////////////////////////////////////////////////////////////////
 		OSSL_PROVIDER_unload(legacy);
 		OSSL_PROVIDER_unload(defaultp);
