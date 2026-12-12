@@ -1155,19 +1155,19 @@ bdaddr_t string2ba(const std::string& TheBlueToothAddressString)
 class Ruuvi_Temp {
 public:
 	time_t Time;
-	Ruuvi_Temp() : Time(0), Temperature(0x8000), Humidity(0xFFFF), Pressure(0xFFFF), AccelerationX(0x8000), AccelerationY(0x8000), AccelerationZ(0x8000), Battery(0x7FF), TXPower(0x1F), MovementCounter(0xFF), MeasurementSequenceNumber(0xFFFF), BluetoothAddress({ 0 }), Averages(0), TemperatureMin(SHRT_MAX), TemperatureMax(SHRT_MIN), HumidityMin(USHRT_MAX), HumidityMax(0), PressureMin(USHRT_MAX), PressureMax(0), Model(ThermometerType::RUUVI) {};
+	Ruuvi_Temp() : Time(0), Temperature((short)0x8000), Humidity((unsigned short)0xFFFF), Pressure((unsigned short)0xFFFF), AccelerationX((short)0x8000), AccelerationY((short)0x8000), AccelerationZ((short)0x8000), Battery((unsigned short)0x7FF), TXPower((unsigned short)0x1F), MovementCounter((uint8_t)0xFF), MeasurementSequenceNumber((unsigned short)0xFFFF), BluetoothAddress({ 0 }), Averages(0), TemperatureMin(SHRT_MAX), TemperatureMax(SHRT_MIN), HumidityMin(USHRT_MAX), HumidityMax(0), PressureMin(USHRT_MAX), PressureMax(0), Model(ThermometerType::RUUVI) {};
 	Ruuvi_Temp(const std::string& data);
 	Ruuvi_Temp(const uint8_t data[], const bdaddr_t theBluetoothAddress);
 	std::string WriteTXT(const char seperator = '\t') const;
-	std::string WriteConsole(void) const;
+	std::string WriteConsole(bool showTime = false) const;
 	std::string WriteCache(void) const;
 	bool ReadCache(const std::string& data);
 	bool ReadMSG(const uint16_t Manufacturer, const std::vector<uint8_t>& Data);
 	void SetMinMax(const Ruuvi_Temp& a);
-	double GetTemperature(const bool Fahrenheit = false, const int index = 0) const { if (Fahrenheit) return((Temperature * 0.005 * 9.0 / 5.0) + 32.0); return(Temperature * 0.005); };
+	double GetTemperature(const bool Fahrenheit = false, const int index = 0) const { if (Fahrenheit) return((Temperature * 0.005 * 9.0 / 5.0) + 32.0); return((Temperature>>1)/100.0); };
 	double GetTemperatureMin(const bool Fahrenheit = false, const int index = 0) const { if (Fahrenheit) return(std::min(((Temperature * 0.005 * 9.0 / 5.0) + 32.0), ((TemperatureMin * 0.005 * 9.0 / 5.0) + 32.0))); return(std::min(Temperature * 0.005, TemperatureMin * 0.005)); };
 	double GetTemperatureMax(const bool Fahrenheit = false, const int index = 0) const { if (Fahrenheit) return(std::max(((Temperature * 0.005 * 9.0 / 5.0) + 32.0), ((TemperatureMax * 0.005 * 9.0 / 5.0) + 32.0))); return(std::max(Temperature * 0.005, TemperatureMax * 0.005)); };
-	double GetHumidity(void) const { return(Humidity * 0.0025); };
+	double GetHumidity(void) const { return((Humidity>>2)/100.0); };
 	double GetHumidityMin(void) const { return(std::min(Humidity * 0.0025, HumidityMin * 0.0025)); };
 	double GetHumidityMax(void) const { return(std::max(Humidity * 0.0025, HumidityMax * 0.0025)); };
 	double GetPressure(void) const { return((Pressure + 50000.0) / 100.0); };
@@ -1196,8 +1196,8 @@ protected:
 	short AccelerationZ; // Acceleration in Z axis
 	unsigned short Battery; // Power info (11+5bit unsigned), first 11 bits is the battery voltage above 1.6V, in millivolts (1.6V to 3.646V range). 
 	unsigned short TXPower; // Last 5 bits unsigned are the TX power above -40dBm, in 2dBm steps. (-40dBm to +20dBm range)
-	unsigned int MovementCounter; // Movement counter (8 bit unsigned), incremented by motion detection interrupts from accelerometer
-	unsigned int MeasurementSequenceNumber; // Measurement sequence number (16 bit unsigned), each time a measurement is taken, this is incremented by one, used for measurement de-duplication. Depending on the transmit interval, multiple packets with the same measurements can be sent, and there may be measurements that never were sent.
+	uint8_t MovementCounter; // Movement counter (8 bit unsigned), incremented by motion detection interrupts from accelerometer
+	unsigned short MeasurementSequenceNumber; // Measurement sequence number (16 bit unsigned), each time a measurement is taken, this is incremented by one, used for measurement de-duplication. Depending on the transmit interval, multiple packets with the same measurements can be sent, and there may be measurements that never were sent.
 	bdaddr_t BluetoothAddress;
 	// The Min and Max values are used to track the min and max values for each measurement across multiple readings, so that I can report those in the MRTG graphs.
 	short TemperatureMin;
@@ -1209,7 +1209,7 @@ protected:
 	ThermometerType Model;
 	int Averages;
 };
-Ruuvi_Temp::Ruuvi_Temp(const std::string& data)
+Ruuvi_Temp::Ruuvi_Temp(const std::string& data) // this constructor is used to create a Ruuvi_Temp object from logged data in a file
 {
 	*this = Ruuvi_Temp();	// Make sure all values are initialized, even if the data is invalid. This allows the IsValid() function to work correctly.
 	std::istringstream ssValue(data);
@@ -1241,42 +1241,45 @@ Ruuvi_Temp::Ruuvi_Temp(const std::string& data)
 		Averages = 1;
 	}
 }
-Ruuvi_Temp::Ruuvi_Temp(const uint8_t data[11], const bdaddr_t theBluetoothAddress) // This constructor is used to create a Ruuvi_Temp object from logged data received from a Ruuvi sensor in connected state
+Ruuvi_Temp::Ruuvi_Temp(const uint8_t data[], const bdaddr_t theBluetoothAddress) // This constructor is used to create a Ruuvi_Temp object from logged data received from a Ruuvi sensor in connected state
 {
 	*this = Ruuvi_Temp();	// Make sure all values are initialized, even if the data is invalid. This allows the IsValid() function to work correctly.
 	BluetoothAddress = theBluetoothAddress;
-	Time = time_t((data[3] << 24U) | (data[4] << 16U) | (data[5] << 8U) | (data[6]));
-	switch (data[1])
+	if (data[0] == 0x05)	// Heartbeat
 	{
-	case 0x30:
-		//ssValue << " (temperature)";
-	{
-		long temp = (data[7] << 24U) | (data[8] << 16U) | (data[9] << 8U) | (data[10]);
-		double tempC = double(temp) / 100.0;
-		Temperature = short(tempC / 0.005);
+		Temperature = short(data[1]) << 8 | short(data[2]);
+		Humidity = int(data[3]) << 8 | int(data[4]);
+		Pressure = int(data[5]) << 8 | int(data[6]);
+		AccelerationX = short(data[7]) << 8 | short(data[8]);
+		AccelerationY = short(data[9]) << 8 | short(data[10]);
+		AccelerationZ = short(data[11]) << 8 | short(data[12]);
+		Battery = (int(data[13]) << 8 | int(data[14])) >> 5; // Power info (11+5bit unsigned), first 11 bits is the battery voltage above 1.6V, in millivolts (1.6V to 3.646V range).
+		TXPower = (int(data[14]) << 8 | int(data[15])) & 0x1F; // Last 5 bits unsigned are the TX power above -40dBm, in 2dBm steps. (-40dBm to +20dBm range)
+		MovementCounter = data[16];
+		MeasurementSequenceNumber = int(data[17]) << 8 | int(data[18]);
+		Model = ThermometerType::RUUVI;
 		Averages = 1;
+		time(&Time);
 	}
-	break;
-	case 0x31:
-		//ssValue << " (humidity)";
-	{
-		long humidity = (data[7] << 24U) | (data[8] << 16U) | (data[9] << 8U) | (data[10]);
-		double humidityPercent = double(humidity) / 100.0;
-		Humidity = short(humidityPercent / 0.0025);
-		Averages = 1;
-	}
-	break;
-	case 0x32:
-		//ssValue << " (pressure)";
-	{
-		long pressure = (data[7] << 24U) | (data[8] << 16U) | (data[9] << 8U) | (data[10]);
-		double pressureHpa = double(pressure) / 100.0;
-		Pressure = short((pressureHpa * 100)-50000.0);
-		Averages = 1;
-	}
-	break;
-	}
-
+	else
+		switch (data[1])
+		{
+		case 0x30: // Temperature
+			Time = time_t((data[3] << 24U) | (data[4] << 16U) | (data[5] << 8U) | (data[6]));
+			Temperature = long(data[7] << 24U) | (data[8] << 16U) | (data[9] << 8U) | (data[10]) << 1;
+			Averages = 1;
+			break;
+		case 0x31: // Humidity
+			Time = time_t((data[3] << 24U) | (data[4] << 16U) | (data[5] << 8U) | (data[6]));
+			Humidity = long(data[7] << 24U) | (data[8] << 16U) | (data[9] << 8U) | (data[10]) << 2;
+			Averages = 1;
+			break;
+		case 0x32: // Pressure
+			Time = time_t((data[3] << 24U) | (data[4] << 16U) | (data[5] << 8U) | (data[6]));
+			Pressure = long(data[7] << 24U) | (data[8] << 16U) | (data[9] << 8U) | (data[10]) -50000; // Subtract the offset to get the actual pressure
+			Averages = 1;
+			break;
+		}
 }
 std::string Ruuvi_Temp::WriteTXT(const char seperator) const
 {
@@ -1295,31 +1298,33 @@ std::string Ruuvi_Temp::WriteTXT(const char seperator) const
 	ssValue << seperator << ba2string(BluetoothAddress);
 	return(ssValue.str());
 }
-std::string Ruuvi_Temp::WriteConsole(void) const
+std::string Ruuvi_Temp::WriteConsole(bool showTime) const
 {
 	std::ostringstream ssValue;
-	if (Temperature != 0x8000)
-		ssValue << "(Temp) " << std::setw(4) << std::dec << std::fixed << std::setprecision(1) << GetTemperature() << "\u00B0" << "C";
-	if (Humidity != 0xFFFF)
-		ssValue << " (Humidity) " << std::setw(4) << std::right << std::setprecision(2) << GetHumidity() << std::left << "%";
-	if (Pressure != 0xFFFF)
-		ssValue << " (Pressure) " << std::setw(7) << std::right << std::setprecision(2) << GetPressure() << std::left << " hPa";
-	if (Battery != 0xFFFF)
-		ssValue << " (Battery) " << std::setw(2) << std::right << std::setprecision(0) << GetBattery() << std::left << "%";
-	if (TXPower != 0x1F)
-		ssValue << " (TXPower) " << std::setw(2) << std::right << std::setprecision(0) << GetTXPower() << std::left << " dBm";
-	if (AccelerationX != 0x8000)
-		ssValue << " (AccelerationX) " << std::setw(6) << std::right << std::setprecision(3) << GetAccelerationX() << std::left << " g";
-	if (AccelerationY != 0x8000)
-		ssValue << " (AccelerationY) " << std::setw(6) << std::right << std::setprecision(3) << GetAccelerationY() << std::left << " g";
-	if (AccelerationZ != 0x8000)
-		ssValue << " (AccelerationZ) " << std::setw(6) << std::right << std::setprecision(3) << GetAccelerationZ() << std::left << " g";
-	if (MovementCounter != 0xFF)
+	if (Temperature != short(0x8000))
+		ssValue << "(Temp) " << std::dec << std::fixed << std::setprecision(1) << GetTemperature() << "\u00B0" << "C";
+	if (Humidity != (unsigned short)0xFFFF)
+		ssValue << " (Humidity) " << std::dec << std::fixed << std::setprecision(2) << GetHumidity() << std::left << "%";
+	if (Pressure != (unsigned short)0xFFFF)
+		ssValue << " (Pressure) " << std::dec << std::fixed << std::setprecision(2) << GetPressure() << std::left << " hPa";
+	if (Battery != (unsigned short)0x7FF)
+		ssValue << " (Battery) " << std::dec << std::fixed << std::setprecision(0) << GetBattery() << std::left << "%";
+	if (TXPower != (unsigned short)0x1F)
+		ssValue << " (TXPower) " << std::dec << std::fixed << std::setprecision(0) << GetTXPower() << std::left << " dBm";
+	if (AccelerationX != (short)0x8000)
+		ssValue << " (AccelerationX) " << std::dec << std::fixed << std::setprecision(3) << GetAccelerationX() << std::left << " g";
+	if (AccelerationY != (short)0x8000)
+		ssValue << " (AccelerationY) " << std::dec << std::fixed << std::setprecision(3) << GetAccelerationY() << std::left << " g";
+	if (AccelerationZ != (short)0x8000)
+		ssValue << " (AccelerationZ) " << std::dec << std::fixed << std::setprecision(3) << GetAccelerationZ() << std::left << " g";
+	if (MovementCounter != (uint8_t)0xFF)
 		ssValue << " (MovementCounter) " << int(MovementCounter);
-	if (MeasurementSequenceNumber != 0xFFFF)
+	if (MeasurementSequenceNumber != (unsigned short)0xFFFF)
 		ssValue << " (MeasurementSequenceNumber) " << MeasurementSequenceNumber;
 	if (BluetoothAddress != bdaddr_t( { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }))
 		ssValue << " (BluetoothAddress) " << ba2string(BluetoothAddress);
+	if (showTime)
+		ssValue << " " << timeToExcelDate(Time);
 	ssValue << " (Ruuvi)";
 	return(ssValue.str());
 }
@@ -1377,7 +1382,7 @@ bool Ruuvi_Temp::ReadCache(const std::string& data)
 	Model = String2ThermometerType(TempString);
 	return(rval);
 }
-bool Ruuvi_Temp::ReadMSG(const uint16_t Manufacturer, const std::vector<uint8_t>& Data)  // Decode data from the BlueZ DBus interface
+bool Ruuvi_Temp::ReadMSG(const uint16_t Manufacturer, const std::vector<uint8_t>& Data)  // Decode data from Manufacturer specific data from a Ruuvi sensor. This is the data that is broadcast in the advertisement packets, and can be received without connecting to the sensor.
 {
 	if ((Manufacturer == 0x0499) && (Data[0] == 5)) // Ruuvi Data format 5 (RAWv2)
 	{
@@ -1609,6 +1614,10 @@ std::string Nordic2Console(const uint8_t Data[11])
 	for (auto index = 0; index < 3; index++)
 		switch (Data[index])
 		{
+		case 0x05:
+			ssValue << " (heartbeat)";
+			index+=3;
+			break;
 		case 0x30:
 			ssValue << " (temp)";
 			break;
@@ -4830,26 +4839,26 @@ template <typename T> time_t BlueZ_HCI_ConnectAndDownload(int BlueToothDevice_Ha
 												if (ConsoleVerbosity > 1)
 													std::cout << " (Nordic TX)";
 												if (ConsoleVerbosity > 2)
-													std::cout << Nordic2Console(&(buf[3]));
-												if (buf[6] == 0xFF &&
-													buf[7] == 0xFF &&
-													buf[8] == 0xFF &&
-													buf[9] == 0xFF &&
-													buf[10] == 0xFF &&
-													buf[11] == 0xFF &&
-													buf[12] == 0xFF &&
-													buf[13] == 0xFF)
+													std::cout << Nordic2Console(data->buf);
+												if (data->buf[3] == 0xFF &&
+													data->buf[4] == 0xFF &&
+													data->buf[5] == 0xFF &&
+													data->buf[6] == 0xFF &&
+													data->buf[7] == 0xFF &&
+													data->buf[8] == 0xFF &&
+													data->buf[9] == 0xFF &&
+													data->buf[10] == 0xFF)
 												{
 													bDownloadInProgress = false;
 													//bRun = false; //HACK: I want to stop running after a successful ruuvi download, so I will set bRun to true to exit the loop
 												}
 												else
 												{
-													Ruuvi_Temp localTemp(&(buf[3]), TheBTAddress);
+													Ruuvi_Temp localTemp(data->buf, TheBTAddress);
 													if (localTemp.IsValid())
 													{
 														if (ConsoleVerbosity > 1)
-															std::cout << localTemp.WriteConsole();
+															std::cout << " " << localTemp.WriteConsole(true);
 														std::queue<Ruuvi_Temp> foo;
 														auto ret = RuuviTemperatures.insert(std::pair<bdaddr_t, std::queue<Ruuvi_Temp>>(TheBTAddress, foo));
 														ret.first->second.push(localTemp);
@@ -5351,6 +5360,10 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 															GoveeDevices[info->bdaddr].SetConnectable(false);
 														else if (RuuviDevices.find(info->bdaddr) != RuuviDevices.end())
 															RuuviDevices[info->bdaddr].SetConnectable(false);
+														break;
+													case 0x03:	// Non Connectable Undirected Advertising (0x03)
+														if (ConsoleVerbosity > 2)
+															ConsoleOutLine << " (Non-Connectable Undirected Advertising)";
 														break;
 													case 0x04:	// Scan Response (0x04)
 														if (ConsoleVerbosity > 2)
