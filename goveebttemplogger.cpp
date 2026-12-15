@@ -1266,17 +1266,17 @@ Ruuvi_Temp::Ruuvi_Temp(const uint8_t data[], const bdaddr_t theBluetoothAddress)
 		{
 		case 0x30: // Temperature
 			Time = time_t((data[3] << 24U) | (data[4] << 16U) | (data[5] << 8U) | (data[6]));
-			Temperature = long(data[7] << 24U) | (data[8] << 16U) | (data[9] << 8U) | (data[10]) << 1;
+			Temperature = ((long(data[7]) << 24U) | (long(data[8]) << 16U) | (long(data[9]) << 8U) | long(data[10])) << 1L;
 			Averages = 1;
 			break;
 		case 0x31: // Humidity
 			Time = time_t((data[3] << 24U) | (data[4] << 16U) | (data[5] << 8U) | (data[6]));
-			Humidity = long(data[7] << 24U) | (data[8] << 16U) | (data[9] << 8U) | (data[10]) << 2;
+			Humidity = ((long(data[7]) << 24U) | (long(data[8]) << 16U) | (long(data[9]) << 8U) | long(data[10])) << 2L;
 			Averages = 1;
 			break;
 		case 0x32: // Pressure
 			Time = time_t((data[3] << 24U) | (data[4] << 16U) | (data[5] << 8U) | (data[6]));
-			Pressure = long(data[7] << 24U) | (data[8] << 16U) | (data[9] << 8U) | (data[10]) -50000; // Subtract the offset to get the actual pressure
+			Pressure = ((long(data[7]) << 24U) | (long(data[8]) << 16U) | (long(data[9]) << 8U) | long(data[10])) - 50000L; // Subtract the offset to get the actual pressure
 			Averages = 1;
 			break;
 		}
