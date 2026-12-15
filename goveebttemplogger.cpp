@@ -1964,11 +1964,13 @@ void ReadPersistenceFile(std::map<bdaddr_t, ThermometerType>& ThermometerTypes, 
 							if (ThermometerTypes[TheBlueToothAddress] == ThermometerType::RUUVI)
 							{
 								RuuviDevices[TheBlueToothAddress].SetMACAddress(TheBlueToothAddress);
+								RuuviDevices[TheBlueToothAddress].SetModel(ThermometerTypes[TheBlueToothAddress]);
 								RuuviDevices[TheBlueToothAddress].SetLastDownload(ISO8601totime(TheLineElements[2]));
 							}
 							else
 							{
 								GoveeDevices[TheBlueToothAddress].SetMACAddress(TheBlueToothAddress);
+								GoveeDevices[TheBlueToothAddress].SetModel(ThermometerTypes[TheBlueToothAddress]);
 								GoveeDevices[TheBlueToothAddress].SetLastDownload(ISO8601totime(TheLineElements[2]));
 								if (TheLineElements.size() > 3)
 									if (TheLineElements[3].substr(0, 3) == "HW:")
