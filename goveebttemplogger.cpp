@@ -1301,31 +1301,77 @@ std::string Ruuvi_Temp::WriteTXT(const char seperator) const
 std::string Ruuvi_Temp::WriteConsole(bool showTime) const
 {
 	std::ostringstream ssValue;
-	if (Temperature != short(0x8000))
-		ssValue << "(Temp) " << std::dec << std::fixed << std::setprecision(1) << GetTemperature() << "\u00B0" << "C";
-	if (Humidity != (unsigned short)0xFFFF)
-		ssValue << " (Humidity) " << std::dec << std::fixed << std::setprecision(2) << GetHumidity() << std::left << "%";
-	if (Pressure != (unsigned short)0xFFFF)
-		ssValue << " (Pressure) " << std::dec << std::fixed << std::setprecision(2) << GetPressure() << std::left << " hPa";
-	if (Battery != (unsigned short)0x7FF)
-		ssValue << " (Battery) " << std::dec << std::fixed << std::setprecision(0) << GetBattery() << std::left << "%";
-	if (TXPower != (unsigned short)0x1F)
-		ssValue << " (TXPower) " << std::dec << std::fixed << std::setprecision(0) << GetTXPower() << std::left << " dBm";
-	if (AccelerationX != (short)0x8000)
-		ssValue << " (AccelerationX) " << std::dec << std::fixed << std::setprecision(3) << GetAccelerationX() << std::left << " g";
-	if (AccelerationY != (short)0x8000)
-		ssValue << " (AccelerationY) " << std::dec << std::fixed << std::setprecision(3) << GetAccelerationY() << std::left << " g";
-	if (AccelerationZ != (short)0x8000)
-		ssValue << " (AccelerationZ) " << std::dec << std::fixed << std::setprecision(3) << GetAccelerationZ() << std::left << " g";
-	if (MovementCounter != (uint8_t)0xFF)
-		ssValue << " (MovementCounter) " << int(MovementCounter);
-	if (MeasurementSequenceNumber != (unsigned short)0xFFFF)
-		ssValue << " (MeasurementSequenceNumber) " << MeasurementSequenceNumber;
-	if (BluetoothAddress != bdaddr_t( { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }))
-		ssValue << " (BluetoothAddress) " << ba2string(BluetoothAddress);
 	if (showTime)
-		ssValue << " " << timeToExcelDate(Time);
-	ssValue << " (Ruuvi)";
+		ssValue << timeToExcelDate(Time);
+	if (Temperature != short(0x8000))
+	{
+		if (ssValue.str().empty() == false)
+			ssValue << " ";
+		ssValue << "(Temp) " << std::dec << std::fixed << std::setprecision(1) << GetTemperature() << "\u00B0" << "C";
+	}
+	if (Humidity != (unsigned short)0xFFFF)
+	{
+		if (ssValue.str().empty() == false)
+			ssValue << " ";
+		ssValue << "(Humidity) " << std::dec << std::fixed << std::setprecision(2) << GetHumidity() << std::left << "%";
+	}
+	if (Pressure != (unsigned short)0xFFFF)
+	{
+		if (ssValue.str().empty() == false)
+			ssValue << " ";
+		ssValue << "(Pressure) " << std::dec << std::fixed << std::setprecision(2) << GetPressure() << std::left << " hPa";
+	}
+	if (Battery != (unsigned short)0x7FF)
+	{
+		if (ssValue.str().empty() == false)
+			ssValue << " ";
+		ssValue << "(Battery) " << std::dec << std::fixed << std::setprecision(0) << GetBattery() << std::left << "%";
+	}
+	if (TXPower != (unsigned short)0x1F)
+	{
+		if (ssValue.str().empty() == false)
+			ssValue << " ";
+		ssValue << "(TXPower) " << std::dec << std::fixed << std::setprecision(0) << GetTXPower() << std::left << " dBm";
+	}
+	if (AccelerationX != (short)0x8000)
+	{
+		if (ssValue.str().empty() == false)
+			ssValue << " ";
+		ssValue << "(AccelerationX) " << std::dec << std::fixed << std::setprecision(3) << GetAccelerationX() << std::left << " g";
+	}
+	if (AccelerationY != (short)0x8000)
+	{
+		if (ssValue.str().empty() == false)
+			ssValue << " ";
+		ssValue << "(AccelerationY) " << std::dec << std::fixed << std::setprecision(3) << GetAccelerationY() << std::left << " g";
+	}
+	if (AccelerationZ != (short)0x8000)
+	{
+		if (ssValue.str().empty() == false)
+			ssValue << " ";
+		ssValue << "(AccelerationZ) " << std::dec << std::fixed << std::setprecision(3) << GetAccelerationZ() << std::left << " g";
+	}
+	if (MovementCounter != (uint8_t)0xFF)
+	{
+		if (ssValue.str().empty() == false)
+			ssValue << " ";
+		ssValue << "(MovementCounter) " << int(MovementCounter);
+	}
+	if (MeasurementSequenceNumber != (unsigned short)0xFFFF)
+	{
+		if (ssValue.str().empty() == false)
+			ssValue << " ";
+		ssValue << "(MeasurementSequenceNumber) " << MeasurementSequenceNumber;
+	}
+	if (BluetoothAddress != bdaddr_t( { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }))
+	{
+		if (ssValue.str().empty() == false)
+			ssValue << " ";
+		ssValue << "(BluetoothAddress) " << ba2string(BluetoothAddress);
+	}
+	if (ssValue.str().empty() == false)
+		ssValue << " ";
+	ssValue << "(Ruuvi)";
 	return(ssValue.str());
 }
 std::string Ruuvi_Temp::WriteCache(void) const
