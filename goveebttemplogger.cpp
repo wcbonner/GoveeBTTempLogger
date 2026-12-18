@@ -1303,7 +1303,7 @@ std::string Ruuvi_Temp::WriteConsole(bool showTime) const
 	std::ostringstream ssValue;
 	if (showTime)
 		ssValue << timeToExcelDate(Time);
-	if (Temperature != short(0x8000))
+	if (Temperature != (short)0x8000)
 	{
 		if (ssValue.str().empty() == false)
 			ssValue << " ";
@@ -1519,51 +1519,51 @@ Ruuvi_Temp& Ruuvi_Temp::operator +=(const Ruuvi_Temp& b)
 	else if (b.IsValid())
 	{
 		Time = std::max(Time, b.Time); // Use the maximum time (newest time)
-		if (Temperature == 0x8000)
+		if (Temperature == (short)0x8000)
 			Temperature = b.Temperature;
-		else if (b.Temperature != 0x8000)
+		else if (b.Temperature != (short)0x8000)
 			Temperature = ((Temperature * Averages) + (b.Temperature * b.Averages)) / (Averages + b.Averages);
 		TemperatureMin = std::min(std::min(Temperature, TemperatureMin), b.TemperatureMin);
 		TemperatureMax = std::max(std::max(Temperature, TemperatureMax), b.TemperatureMax);
-		if (Humidity == 0xFFFF)
+		if (Humidity == (unsigned short)0xFFFF)
 			Humidity = b.Humidity;
-		else if (b.Humidity != 0xFFFF)
+		else if (b.Humidity != (unsigned short)0xFFFF)
 			Humidity = ((Humidity * Averages) + (b.Humidity * b.Averages)) / (Averages + b.Averages);
 		HumidityMin = std::min(std::min(Humidity, HumidityMin), b.HumidityMin);
 		HumidityMax = std::max(std::max(Humidity, HumidityMax), b.HumidityMax);
-		if (Pressure == 0xFFFFFFFF)
+		if (Pressure == (unsigned short)0xFFFF)
 			Pressure = b.Pressure;
-		else if (b.Pressure != 0xFFFFFFFF)
+		else if (b.Pressure != (unsigned short)0xFFFF)
 			Pressure = ((Pressure * Averages) + (b.Pressure * b.Averages)) / (Averages + b.Averages);
 		PressureMin = std::min(std::min(Pressure, PressureMin), b.PressureMin);
 		PressureMax = std::max(std::max(Pressure, PressureMax), b.PressureMax);
-		if (AccelerationX == 0x8000)
+		if (AccelerationX == (short)0x8000)
 			AccelerationX = b.AccelerationX;
-		else if (b.AccelerationX != 0x8000)
+		else if (b.AccelerationX != (short)0x8000)
 			AccelerationX = ((AccelerationX * Averages) + (b.AccelerationX * b.Averages)) / (Averages + b.Averages);
-		if (AccelerationY == 0x8000)
+		if (AccelerationY == (short)0x8000)
 			AccelerationY = b.AccelerationY;
-		else if (b.AccelerationY != 0x8000)
+		else if (b.AccelerationY != (short)0x8000)
 			AccelerationY = ((AccelerationY * Averages) + (b.AccelerationY * b.Averages)) / (Averages + b.Averages);
-		if (AccelerationZ == 0x8000)
+		if (AccelerationZ == (short)0x8000)
 			AccelerationZ = b.AccelerationZ;
-		else if (b.AccelerationZ != 0x8000)
+		else if (b.AccelerationZ != (short)0x8000)
 			AccelerationZ = ((AccelerationZ * Averages) + (b.AccelerationZ * b.Averages)) / (Averages + b.Averages);
-		if (Battery == 0xFFFF)
+		if (Battery == (unsigned short)0x7FF)
 			Battery = b.Battery;
-		else if (b.Battery != 0xFFFF)
+		else if (b.Battery != (unsigned short)0x7FF)
 			Battery = std::min(Battery, b.Battery);
-		if (TXPower == 0x1F)
+		if (TXPower == (unsigned short)0x1F)
 			TXPower = b.TXPower;
-		else if (b.TXPower != 0x1F)
+		else if (b.TXPower != (unsigned short)0x1F)
 			TXPower = std::min(TXPower, b.TXPower);
-		if (MovementCounter == 0xFF)
+		if (MovementCounter == (uint8_t)0xFF)
 			MovementCounter = b.MovementCounter;
-		else if (b.MovementCounter != 0xFF)
+		else if (b.MovementCounter != (uint8_t)0xFF)
 			MovementCounter = std::max(MovementCounter, b.MovementCounter);
-		if (MeasurementSequenceNumber == 0xFFFF)
+		if (MeasurementSequenceNumber == (unsigned short)0xFFFF)
 			MeasurementSequenceNumber = b.MeasurementSequenceNumber;
-		else if (b.MeasurementSequenceNumber != 0xFFFF)
+		else if (b.MeasurementSequenceNumber != (unsigned short)0xFFFF)
 			MeasurementSequenceNumber = std::max(MeasurementSequenceNumber, b.MeasurementSequenceNumber);
 		if (BluetoothAddress == bdaddr_t{}) // This is important in case "a" was initialized but not valid
 			BluetoothAddress = b.BluetoothAddress;
@@ -2915,9 +2915,8 @@ void ReadLoggedData(const std::filesystem::path& filename)
 			if (TheFile.is_open())
 			{
 				ThermometerType CacheThermometerType = ThermometerType::Unknown;
-				auto foo = AllThermometers.find(TheBlueToothAddress);
-				if (foo != AllThermometers.end())
-					CacheThermometerType = foo->second;
+				if (AllThermometers.find(TheBlueToothAddress) != AllThermometers.end())
+					CacheThermometerType = AllThermometers[TheBlueToothAddress];
 
 				std::vector<std::string> SortableFile;
 				std::string RawLine;
@@ -2937,12 +2936,26 @@ void ReadLoggedData(const std::filesystem::path& filename)
 							UpdateMRTGData(TheBlueToothAddress, TheValue, GoveeMRTGLogs);
 					}
 				else if (std::regex_match(filename.filename().string(), RuuviFileRegex))
+				{
+					Ruuvi_Temp TheValues[2];
 					for (auto const& SortedLine : SortableFile)
 					{
-						Ruuvi_Temp TheValue(SortedLine);
-						if (TheValue.IsValid())
-							UpdateMRTGData(TheBlueToothAddress, TheValue, RuuviMRTGLogs);
+						TheValues[1] = Ruuvi_Temp(SortedLine);
+						if (TheValues[1].IsValid())
+						{
+							if (TheValues[0].Time == TheValues[1].Time)
+								TheValues[0] += TheValues[1];
+							else
+							{
+								if (TheValues[0].IsValid())
+									UpdateMRTGData(TheBlueToothAddress, TheValues[0], RuuviMRTGLogs);
+								TheValues[0] = TheValues[1];
+							}
+						}
 					}
+					if (TheValues[0].IsValid())
+						UpdateMRTGData(TheBlueToothAddress, TheValues[0], RuuviMRTGLogs);
+				}
 			}
 		}
 	}
