@@ -1300,70 +1300,71 @@ std::string Ruuvi_Temp::WriteTXT(const char seperator) const
 }
 std::string Ruuvi_Temp::WriteConsole(bool showTime) const
 {
+	const Ruuvi_Temp InvalidRuuvi;	// Create an invalid Ruuvi_Temp object to use for comparison
 	std::ostringstream ssValue;
 	if (showTime)
 		ssValue << timeToExcelDate(Time);
-	if (Temperature != (short)0x8000)
+	if (Temperature != InvalidRuuvi.Temperature)
 	{
 		if (ssValue.str().empty() == false)
 			ssValue << " ";
 		ssValue << "(Temp) " << std::dec << std::fixed << std::setprecision(1) << GetTemperature() << "\u00B0" << "C";
 	}
-	if (Humidity != (unsigned short)0xFFFF)
+	if (Humidity != InvalidRuuvi.Humidity)
 	{
 		if (ssValue.str().empty() == false)
 			ssValue << " ";
 		ssValue << "(Humidity) " << std::dec << std::fixed << std::setprecision(2) << GetHumidity() << std::left << "%";
 	}
-	if (Pressure != (unsigned short)0xFFFF)
+	if (Pressure != InvalidRuuvi.Pressure)
 	{
 		if (ssValue.str().empty() == false)
 			ssValue << " ";
 		ssValue << "(Pressure) " << std::dec << std::fixed << std::setprecision(2) << GetPressure() << std::left << " hPa";
 	}
-	if (Battery != (unsigned short)0x7FF)
+	if (Battery != InvalidRuuvi.Battery)
 	{
 		if (ssValue.str().empty() == false)
 			ssValue << " ";
 		ssValue << "(Battery) " << std::dec << std::fixed << std::setprecision(0) << GetBattery() << std::left << "%";
 	}
-	if (TXPower != (unsigned short)0x1F)
+	if (TXPower != InvalidRuuvi.TXPower)
 	{
 		if (ssValue.str().empty() == false)
 			ssValue << " ";
 		ssValue << "(TXPower) " << std::dec << std::fixed << std::setprecision(0) << GetTXPower() << std::left << " dBm";
 	}
-	if (AccelerationX != (short)0x8000)
+	if (AccelerationX != InvalidRuuvi.AccelerationX)
 	{
 		if (ssValue.str().empty() == false)
 			ssValue << " ";
 		ssValue << "(AccelerationX) " << std::dec << std::fixed << std::setprecision(3) << GetAccelerationX() << std::left << " g";
 	}
-	if (AccelerationY != (short)0x8000)
+	if (AccelerationY != InvalidRuuvi.AccelerationY)
 	{
 		if (ssValue.str().empty() == false)
 			ssValue << " ";
 		ssValue << "(AccelerationY) " << std::dec << std::fixed << std::setprecision(3) << GetAccelerationY() << std::left << " g";
 	}
-	if (AccelerationZ != (short)0x8000)
+	if (AccelerationZ != InvalidRuuvi.AccelerationZ)
 	{
 		if (ssValue.str().empty() == false)
 			ssValue << " ";
 		ssValue << "(AccelerationZ) " << std::dec << std::fixed << std::setprecision(3) << GetAccelerationZ() << std::left << " g";
 	}
-	if (MovementCounter != (uint8_t)0xFF)
+	if (MovementCounter != InvalidRuuvi.MovementCounter)
 	{
 		if (ssValue.str().empty() == false)
 			ssValue << " ";
 		ssValue << "(MovementCounter) " << int(MovementCounter);
 	}
-	if (MeasurementSequenceNumber != (unsigned short)0xFFFF)
+	if (MeasurementSequenceNumber != InvalidRuuvi.MeasurementSequenceNumber)
 	{
 		if (ssValue.str().empty() == false)
 			ssValue << " ";
 		ssValue << "(MeasurementSequenceNumber) " << MeasurementSequenceNumber;
 	}
-	if (BluetoothAddress != bdaddr_t( { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }))
+	if (BluetoothAddress != InvalidRuuvi.BluetoothAddress)
 	{
 		if (ssValue.str().empty() == false)
 			ssValue << " ";
@@ -1518,52 +1519,53 @@ Ruuvi_Temp& Ruuvi_Temp::operator +=(const Ruuvi_Temp& b)
 	}	
 	else if (b.IsValid())
 	{
+		const Ruuvi_Temp InvalidRuuvi;	// Create an invalid Ruuvi_Temp object to use for comparison
 		Time = std::max(Time, b.Time); // Use the maximum time (newest time)
-		if (Temperature == (short)0x8000)
+		if (Temperature == InvalidRuuvi.Temperature)
 			Temperature = b.Temperature;
-		else if (b.Temperature != (short)0x8000)
+		else if (b.Temperature != InvalidRuuvi.Temperature)
 			Temperature = ((Temperature * Averages) + (b.Temperature * b.Averages)) / (Averages + b.Averages);
 		TemperatureMin = std::min(std::min(Temperature, TemperatureMin), b.TemperatureMin);
 		TemperatureMax = std::max(std::max(Temperature, TemperatureMax), b.TemperatureMax);
-		if (Humidity == (unsigned short)0xFFFF)
+		if (Humidity == InvalidRuuvi.Humidity)
 			Humidity = b.Humidity;
-		else if (b.Humidity != (unsigned short)0xFFFF)
+		else if (b.Humidity != InvalidRuuvi.Humidity)
 			Humidity = ((Humidity * Averages) + (b.Humidity * b.Averages)) / (Averages + b.Averages);
 		HumidityMin = std::min(std::min(Humidity, HumidityMin), b.HumidityMin);
 		HumidityMax = std::max(std::max(Humidity, HumidityMax), b.HumidityMax);
-		if (Pressure == (unsigned short)0xFFFF)
+		if (Pressure == InvalidRuuvi.Pressure)
 			Pressure = b.Pressure;
-		else if (b.Pressure != (unsigned short)0xFFFF)
+		else if (b.Pressure != InvalidRuuvi.Pressure)
 			Pressure = ((Pressure * Averages) + (b.Pressure * b.Averages)) / (Averages + b.Averages);
 		PressureMin = std::min(std::min(Pressure, PressureMin), b.PressureMin);
 		PressureMax = std::max(std::max(Pressure, PressureMax), b.PressureMax);
-		if (AccelerationX == (short)0x8000)
+		if (AccelerationX == InvalidRuuvi.AccelerationX)
 			AccelerationX = b.AccelerationX;
-		else if (b.AccelerationX != (short)0x8000)
+		else if (b.AccelerationX != InvalidRuuvi.AccelerationX)
 			AccelerationX = ((AccelerationX * Averages) + (b.AccelerationX * b.Averages)) / (Averages + b.Averages);
-		if (AccelerationY == (short)0x8000)
+		if (AccelerationY == InvalidRuuvi.AccelerationY)
 			AccelerationY = b.AccelerationY;
-		else if (b.AccelerationY != (short)0x8000)
+		else if (b.AccelerationY != InvalidRuuvi.AccelerationY)
 			AccelerationY = ((AccelerationY * Averages) + (b.AccelerationY * b.Averages)) / (Averages + b.Averages);
-		if (AccelerationZ == (short)0x8000)
+		if (AccelerationZ == InvalidRuuvi.AccelerationZ)
 			AccelerationZ = b.AccelerationZ;
-		else if (b.AccelerationZ != (short)0x8000)
+		else if (b.AccelerationZ != InvalidRuuvi.AccelerationZ)
 			AccelerationZ = ((AccelerationZ * Averages) + (b.AccelerationZ * b.Averages)) / (Averages + b.Averages);
-		if (Battery == (unsigned short)0x7FF)
+		if (Battery == InvalidRuuvi.Battery)
 			Battery = b.Battery;
-		else if (b.Battery != (unsigned short)0x7FF)
+		else if (b.Battery != InvalidRuuvi.Battery)
 			Battery = std::min(Battery, b.Battery);
-		if (TXPower == (unsigned short)0x1F)
+		if (TXPower == InvalidRuuvi.TXPower)
 			TXPower = b.TXPower;
-		else if (b.TXPower != (unsigned short)0x1F)
+		else if (b.TXPower != InvalidRuuvi.TXPower)
 			TXPower = std::min(TXPower, b.TXPower);
-		if (MovementCounter == (uint8_t)0xFF)
+		if (MovementCounter == InvalidRuuvi.MovementCounter)
 			MovementCounter = b.MovementCounter;
-		else if (b.MovementCounter != (uint8_t)0xFF)
+		else if (b.MovementCounter != InvalidRuuvi.MovementCounter)
 			MovementCounter = std::max(MovementCounter, b.MovementCounter);
-		if (MeasurementSequenceNumber == (unsigned short)0xFFFF)
+		if (MeasurementSequenceNumber == InvalidRuuvi.MeasurementSequenceNumber)
 			MeasurementSequenceNumber = b.MeasurementSequenceNumber;
-		else if (b.MeasurementSequenceNumber != (unsigned short)0xFFFF)
+		else if (b.MeasurementSequenceNumber != InvalidRuuvi.MeasurementSequenceNumber)
 			MeasurementSequenceNumber = std::max(MeasurementSequenceNumber, b.MeasurementSequenceNumber);
 		if (BluetoothAddress == bdaddr_t{}) // This is important in case "a" was initialized but not valid
 			BluetoothAddress = b.BluetoothAddress;
