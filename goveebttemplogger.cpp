@@ -5164,9 +5164,11 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 						else
 						{
 							bRun = true;
-							time_t TimeStart(0), TimeSVG(0);
-							time(&TimeStart);
-							time_t TimeAdvertisment(TimeStart); // Initialize this to the current time so that we don't get a false positive on the first loop through if we don't see any advertisments for a while.
+							time_t TimeLogWrite(0);
+							time(&TimeLogWrite);
+							time_t TimeSVGWrite(TimeLogWrite); // Initialize this to the current time so that we don't get a false positive on the first loop through if we don't see any advertisments for a while.
+							time_t TimeCacheWrite(TimeLogWrite); // Initialize this to the current time so that we don't get a false positive on the first loop through if we don't see any advertisments for a while.
+							time_t TimeAdvertisment(TimeLogWrite); // Initialize this to the current time so that we don't get a false positive on the first loop through if we don't see any advertisments for a while.
 							while (bRun)
 							{
 								unsigned char buf[HCI_MAX_EVENT_SIZE];
@@ -5513,26 +5515,32 @@ void BlueZ_HCI_MainLoop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 								}
 								time_t TimeNow;
 								time(&TimeNow);
-								if ((!SVGDirectory.empty()) && (difftime(TimeNow, TimeSVG) > DAY_SAMPLE))
+								if ((!SVGDirectory.empty()) && (difftime(TimeNow, TimeSVGWrite) > DAY_SAMPLE))
 								{
 									if (ConsoleVerbosity > 1)
 										std::cout << "[" << getTimeISO8601(true) << "] " << std::dec << DAY_SAMPLE << " seconds or more have passed. Writing SVG Files" << std::endl;
-									TimeSVG = (TimeNow / DAY_SAMPLE) * DAY_SAMPLE; // hack to try to line up TimeSVG to be on a five minute period
+									TimeSVGWrite = (TimeNow / DAY_SAMPLE) * DAY_SAMPLE; // hack to try to line up TimeSVGWrite to be on a five minute period
 									WriteAllSVG(GoveeMRTGLogs);
 									WriteAllSVG(RuuviMRTGLogs);
 								}
-								if (difftime(TimeNow, TimeStart) > LogFileTime)
+								if (difftime(TimeNow, TimeLogWrite) > LogFileTime)
 								{
 									if (ConsoleVerbosity > 1)
 										std::cout << "[" << getTimeISO8601(true) << "] " << std::dec << LogFileTime << " seconds or more have passed. Writing LOG Files" << std::endl;
-									TimeStart = TimeNow;
+									TimeLogWrite = TimeNow;
 									GenerateLogFile(GoveeTemperatures);
-									GeneratePersistenceFile(AllThermometers, GoveeDevices, RuuviDevices);
-									GenerateCacheFile(GoveeMRTGLogs); // flush FakeMRTG data to cache files
 									GenerateLogFile(RuuviTemperatures);
-									GenerateCacheFile(RuuviMRTGLogs); // flush FakeMRTG data to cache files
+									GeneratePersistenceFile(AllThermometers, GoveeDevices, RuuviDevices);
 									if (bMonitorLoggingDirectory)
 										MonitorLoggedData();
+								}
+								if (difftime(TimeNow, TimeCacheWrite) > (LogFileTime*5))
+								{
+									if (ConsoleVerbosity > 1)
+										std::cout << "[" << getTimeISO8601(true) << "] " << std::dec << LogFileTime << " seconds or more have passed. Writing Cache Files" << std::endl;
+									TimeCacheWrite = TimeNow;
+									GenerateCacheFile(GoveeMRTGLogs); // flush FakeMRTG data to cache files
+									GenerateCacheFile(RuuviMRTGLogs); // flush FakeMRTG data to cache files
 								}
 								if (MaxMinutesBetweenBluetoothAdvertisments > 0)
 								{
