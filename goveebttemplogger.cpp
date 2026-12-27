@@ -7646,10 +7646,13 @@ int BlueZ_DBus_Mainloop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 	int rVal(0);
 	time_t TimeStart(0), TimeLog(0), TimeSVG(0);
 	std::ostringstream ssOutput;
+	time_t TimeLastDiscovery(0); // Last time discovery was known to be running
+	time(&TimeLastDiscovery);
 	// Main loop
 	bRun = true;
 	while (bRun)
 	{
+		bool bDiscovering(false);
 		time(&TimeStart);
 		time_t TimeAdvertisment(TimeStart); // Initialize this to the current time so that we don't get a false positive on the first loop through if we don't see any advertisments for a while.
 		DBusError dbus_error;
@@ -7706,6 +7709,7 @@ int BlueZ_DBus_Mainloop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 					bluez_dbus_FindExistingDevices(dbus_conn, BT_WhiteList); // This pulls data from BlueZ on devices that BlueZ is already keeping track of
 					if (bluez_discovery(dbus_conn, BlueZAdapter.c_str(), true))
 					{
+						bDiscovering = true;
 						dbus_connection_flush(dbus_conn); // https://dbus.freedesktop.org/doc/api/html/group__DBusConnection.html#ga10e68d9d2f41d655a4151ddeb807ff54
 						std::vector<std::string> MatchRules;
 						MatchRules.push_back("type='signal',sender='org.bluez',member='InterfacesAdded'");
@@ -7946,6 +7950,7 @@ int BlueZ_DBus_Mainloop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 								std::cerr << ssOutput.str() << std::endl;
 							ssOutput = std::ostringstream(); // reinitialize my output stringstream
 						}
+						time(&TimeLastDiscovery);
 						bluez_discovery(dbus_conn, BlueZAdapter.c_str(), false);
 						bluez_dbus_RemoveKnownDevices(dbus_conn, BlueZAdapter.c_str(), AllThermometers);
 						//bluez_filter_le(dbus_conn, BlueZAdapter.c_str(), false, false); // remove discovery filter
@@ -7964,6 +7969,20 @@ int BlueZ_DBus_Mainloop(std::string& ControllerAddress, std::set<bdaddr_t>& BT_W
 			ssOutput = std::ostringstream(); // reinitialize my output stringstream
 			dbus_connection_close(dbus_conn);	// https://dbus.freedesktop.org/doc/api/html/group__DBusConnection.html#ga2522ac5075dfe0a1535471f6e045e1ee
 			dbus_connection_unref(dbus_conn);	// https://dbus.freedesktop.org/doc/api/html/group__DBusConnection.html#ga6385ff09bc108238c4429e7c195dab25
+		}
+		if (bRun && !bDiscovering)
+		{
+			// Discovery could not be started. Don't retry in a tight loop, and let --restart apply here as well.
+			if ((MaxMinutesBetweenBluetoothAdvertisments > 0) && (difftime(time(nullptr), TimeLastDiscovery) > MaxMinutesBetweenBluetoothAdvertisments * 60))
+			{
+				if (ConsoleVerbosity > 0)
+					std::cout << "[" << getTimeISO8601(true) << "] ";
+				std::cout << "Bluetooth discovery could not be started! (> " << MaxMinutesBetweenBluetoothAdvertisments << " Minutes)" << std::endl;
+				bRun = false;	// rely on systemd to restart entire process
+				ExitValue = EXIT_FAILURE;
+			}
+			else
+				sleep(5); // a signal ends this early
 		}
 	}
 	GenerateLogFile(GoveeTemperatures); // flush contents of accumulated map to logfiles
